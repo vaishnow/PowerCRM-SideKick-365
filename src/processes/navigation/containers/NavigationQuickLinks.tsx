@@ -62,7 +62,7 @@ function NavigationQuickLinks(props: NavigationButton) {
         if (!entityName) return;
         let stale = false;
         // getEntityMetadata does not return MetadataId
-        fetch(`${clientUrl}/api/data/v9.2/EntityDefinitions(LogicalName='${entityName}')?$select=MetadataId`)
+        fetch(`${clientUrl}/api/data/v9.0/EntityDefinitions(LogicalName='${entityName}')?$select=MetadataId`)
             .then((response) => response.json())
             .then((result) => !stale && setEntityMetadataId(result.MetadataId ?? null))
             .catch(() => !stale && setEntityMetadataId(null));

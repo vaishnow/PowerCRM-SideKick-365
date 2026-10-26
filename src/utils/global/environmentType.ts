@@ -40,7 +40,7 @@ const fetchOptions = {
 };
 
 /**
- * RetrieveCurrentOrganization is only available from v9.2, unlike the v9.0 endpoint used elsewhere.
+ * Uses the v9.0 endpoint like the rest of the extension: older on-premises orgs do not route v9.2.
  * On failure the environment is reported as Unknown, which is coloured like Production on purpose.
  */
 export async function retrieveEnvironment(): Promise<EnvironmentInfo> {
@@ -49,7 +49,7 @@ export async function retrieveEnvironment(): Promise<EnvironmentInfo> {
     try {
         const response = await fetch(
             globalContext.getClientUrl() +
-                "/api/data/v9.2/RetrieveCurrentOrganization(AccessType=@p1)?@p1=Microsoft.Dynamics.CRM.EndpointAccessType'Default'",
+                "/api/data/v9.0/RetrieveCurrentOrganization(AccessType=@p1)?@p1=Microsoft.Dynamics.CRM.EndpointAccessType'Default'",
             fetchOptions
         );
         if (!response.ok) {
