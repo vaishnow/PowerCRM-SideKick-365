@@ -51,6 +51,7 @@ import {
     APPLICATION_NAME,
     MAIN_MENU_ID,
     PROJECT_PREFIX,
+    LOCKDOWN_TOGGLE_EVENT,
     STORAGE_ForegroundPanes,
     STORAGE_ListName
 } from "../utils/global/var";
@@ -199,6 +200,33 @@ const MainScreenCustomPanel: React.FunctionComponent<MainScreenCustomPanelProps>
         setPageStyle();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [panelOpenedId, isForegroundPanes, isMainDrawerOpened]);
+
+    // Session only: an unlock lasts until the page reloads, so the lock re-arms by itself.
+    const [isUnlocked, setIsUnlocked] = useState<boolean>(false);
+
+    useEffect(() => {
+        const toggle = () => setIsUnlocked((previous) => !previous);
+        window.addEventListener(LOCKDOWN_TOGGLE_EVENT, toggle);
+        return () => window.removeEventListener(LOCKDOWN_TOGGLE_EVENT, toggle);
+    }, []);
+
+    useEffect(() => {
+        // CSS rather than setDisabled: a stylesheet keeps applying to re-rendered DOM on its own.
+        const locked = environmentStyle?.lockdown && !isUnlocked;
+        setStyle(
+            document,
+            "environmentlockdown",
+            locked
+                ? {
+                      '[data-id="CommandBar"]': ["pointer-events: none", "opacity: 0.5"],
+                      // Global nav stays usable, otherwise search and navigation look broken.
+                      // topBar is a data-id, not an id - verified against a live org.
+                      '[data-id="topBar"] [data-id="CommandBar"]': ["pointer-events: auto", "opacity: 1"],
+                      '[data-id*="fieldControl"]': ["pointer-events: none"]
+                  }
+                : {}
+        );
+    }, [environmentStyle, isUnlocked]);
 
     useEffect(() => {
         const borderWidth = environmentStyle?.borderWidth ?? 0;

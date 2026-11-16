@@ -95,6 +95,8 @@ export type EnvironmentStyle = {
     /** 0 means no border. Capped at 10 by the editor. */
     borderWidth: number;
     showLabel: boolean;
+    /** Accident guard only: blocks clicks, does not stop the Web API or a disabled extension. */
+    lockdown: boolean;
 };
 
 /** An override only stores what was changed for that one environment, so every field is optional. */
@@ -123,7 +125,8 @@ const environmentTypeStyles: { [key in EnvironmentType]: Pick<EnvironmentStyle, 
 const defaultStyleOptions = {
     barStyle: BarStyle.None,
     borderWidth: 0,
-    showLabel: true
+    showLabel: true,
+    lockdown: false
 };
 
 /** What an environment looks like before anyone overrides it. Also what the editor starts from. */

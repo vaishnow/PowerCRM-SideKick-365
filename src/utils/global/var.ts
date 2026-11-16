@@ -26,6 +26,7 @@ export const STORAGE_NavigationFavorites = "navigationFavorites";
 export const STORAGE_CloneIgnoredFields = "cloneIgnoredFields";
 
 export const BRIDGE_SUFFIX = "bridge-up";
+export const LOCKDOWN_TOGGLE_EVENT = `${PROJECT_PREFIX}lockdowntoggle`;
 export const EXTENSION_STORAGE_SUFFIX = "extensionid";
 
 export const isFirefox = typeof navigator !== "undefined" && /firefox/i.test(navigator.userAgent)
