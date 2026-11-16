@@ -75,10 +75,30 @@ export function getToolButton(prefixedId: string): ToolPanelButton | null {
 //     new createConfiguration()
 // ];
 
+// On the rail without configuring anything. Removable in the Configuration Manager as usual.
+// Keep every one of these expand:false - a function button such as ribbondebugenabler runs its
+// execute() when the panel opens on it, which for that one means reloading the page.
+const DEFAULT_OPEN_TOOLS = new Set(
+    [
+        "formtoolsv2",
+        "updaterecord",
+        "allfields",
+        "optionsettable",
+        "dirtyfields",
+        "relatedRecords",
+        "audithistory",
+        "entitiesList",
+        "usersecurity",
+        "workflowexplorer",
+        "navigation",
+        "ribbondebugenabler"
+    ].map((id) => ToolPanelButton.prefixId + id)
+);
+
 export const defaultToolList: StorageConfiguration[] = ToolPanelButtonList.map((tool) => {
     return {
         id: tool.prefixedId,
-        startOnLoad: false,
+        startOnLoad: DEFAULT_OPEN_TOOLS.has(tool.prefixedId),
         hidden: false,
         expand: false,
         options: null
