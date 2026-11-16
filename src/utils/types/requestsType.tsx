@@ -124,6 +124,7 @@ export const enum StringAttributeFormat {
 }
 
 export type AttributeMetadata = {
+    MetadataId?: string,
     LogicalName: string,
     DisplayName: string,
     SchemaName: string,

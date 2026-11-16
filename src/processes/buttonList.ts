@@ -17,6 +17,7 @@ import navigation from "./navigation/button";
 import optionSetTable from "./optionSetTable/button";
 import pluginTraceLogsExplorer from "./pluginTraceLogsExplorer/button";
 import relatedRecords from "./relatedRecords/button";
+import solutionLayers from "./solutionLayers/button";
 import securityExplorer from "./securityExplorer/button";
 import createConfiguration from "./setConfiguration/button";
 import updateRecord from "./updateRecord/button";
@@ -41,6 +42,7 @@ export const ToolPanelButtonList: ToolPanelButton[] = [
     new webResourceEditor(),
     new pluginTraceLogsExplorer(),
     new metadataBrowser(),
+    new solutionLayers(),
     new navigation(),
     new commandDebugger(),
     new formFlags(),

@@ -40,6 +40,7 @@ export function RetrieveAttributesMetaData(entityname: string): [AttributeMetada
 
             const dataM: AttributeMetadata[] = results.value?.map((attribute: any) => {
                 const t: AttributeMetadata = {
+                    MetadataId: attribute.MetadataId,
                     LogicalName: attribute.LogicalName,
                     DisplayName: attribute?.DisplayName?.UserLocalizedLabel?.Label || attribute.SchemaName,
                     SchemaName: attribute.SchemaName,
