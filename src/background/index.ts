@@ -1,3 +1,4 @@
+import { clearWriteBlock, setWriteBlock } from "~processes/environmentGuard/background";
 import { manageImpersonation, resetImpersontation } from "~processes/impersonation/background";
 import { setExtensionConfiguration, getExtensionConfiguration } from "~processes/setConfiguration/background";
 import { getSessionRules } from "~utils/global/DeclarativeNetRequestManager";
@@ -33,6 +34,13 @@ function messagesStation(message: { type: string, data: any }, sender: chrome.ru
             return false;
         case MessageType.GETCONFIGURATION:
             getExtensionConfiguration(message.data).then(sendResponse);
+            return true;
+
+        case MessageType.SETWRITEBLOCK:
+            setWriteBlock(message.data).then(sendResponse);
+            return true;
+        case MessageType.CLEARWRITEBLOCK:
+            clearWriteBlock(message.data).then(sendResponse);
             return true;
 
         // case MessageType.ENABLESCRIPTOVERRIDING:

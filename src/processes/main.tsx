@@ -51,10 +51,10 @@ import {
     APPLICATION_NAME,
     MAIN_MENU_ID,
     PROJECT_PREFIX,
-    LOCKDOWN_TOGGLE_EVENT,
     STORAGE_ForegroundPanes,
     STORAGE_ListName
 } from "../utils/global/var";
+import { installRequestObserver, installSaveBlock } from "./environmentGuard/guard";
 import { useEnvironment } from "../utils/hooks/use/useEnvironment";
 import { MessageType } from "../utils/types/Message";
 import { defaultToolList, getToolButton } from "./buttonList";
@@ -120,6 +120,8 @@ const MainScreenCustomPanel: React.FunctionComponent<MainScreenCustomPanelProps>
     props: MainScreenCustomPanelProps
 ) => {
     const { environment, environmentStyle } = props;
+
+    const { enqueueSnackbar } = useSnackbar();
 
     // A solid bar paints over the primary colour, so its contents have to switch to the contrast colour.
     const isSolidBar = environmentStyle?.barStyle === BarStyle.Solid;
@@ -201,32 +203,54 @@ const MainScreenCustomPanel: React.FunctionComponent<MainScreenCustomPanelProps>
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [panelOpenedId, isForegroundPanes, isMainDrawerOpened]);
 
-    // Session only: an unlock lasts until the page reloads, so the lock re-arms by itself.
-    const [isUnlocked, setIsUnlocked] = useState<boolean>(false);
-
-    useEffect(() => {
-        const toggle = () => setIsUnlocked((previous) => !previous);
-        window.addEventListener(LOCKDOWN_TOGGLE_EVENT, toggle);
-        return () => window.removeEventListener(LOCKDOWN_TOGGLE_EVENT, toggle);
-    }, []);
-
     useEffect(() => {
         // CSS rather than setDisabled: a stylesheet keeps applying to re-rendered DOM on its own.
-        const locked = environmentStyle?.lockdown && !isUnlocked;
-        setStyle(
-            document,
-            "environmentlockdown",
-            locked
-                ? {
-                      '[data-id="CommandBar"]': ["pointer-events: none", "opacity: 0.5"],
-                      // Global nav stays usable, otherwise search and navigation look broken.
-                      // topBar is a data-id, not an id - verified against a live org.
-                      '[data-id="topBar"] [data-id="CommandBar"]': ["pointer-events: auto", "opacity: 1"],
-                      '[data-id*="fieldControl"]': ["pointer-events: none"]
-                  }
-                : {}
+        const rules: { [selector: string]: string[] } = {};
+
+        if (environmentStyle?.lockCommandBar) {
+            // Blocked per button, not per bar, so individual harmless commands can stay live.
+            rules['[data-id="CommandBar"] button'] = ["pointer-events: none", "opacity: 0.5"];
+            // topBar is a data-id, not an id - verified against a live org.
+            rules['[data-id="topBar"] [data-id="CommandBar"] button'] = ["pointer-events: auto", "opacity: 1"];
+            rules[
+                '[data-id="CommandBar"] button[data-id$=".RefreshModernButton"],[data-id="CommandBar"] button[data-id$=".CheckAccess"]'
+            ] = ["pointer-events: auto", "opacity: 1"];
+        }
+        if (environmentStyle?.lockFields) {
+            rules['[data-id*="fieldControl"]'] = ["pointer-events: none"];
+        }
+
+        setStyle(document, "environmentguard", rules);
+    }, [environmentStyle]);
+
+    useEffect(() => {
+        if (!environmentStyle?.preventSave) return;
+        return installSaveBlock();
+    }, [environmentStyle]);
+
+    useEffect(() => {
+        const clientUrl = environment?.url;
+        if (!clientUrl || !environmentStyle?.logBlocked) return;
+
+        let warned = false;
+        return installRequestObserver(clientUrl, () => {
+            if (warned) return;
+            warned = true; // One toast per page load; the tool's log carries the rest.
+            enqueueSnackbar("A write request was blocked or failed. See Environment Guard.", {
+                variant: "warning"
+            });
+        });
+    }, [environment, environmentStyle, enqueueSnackbar]);
+
+    useEffect(() => {
+        const clientUrl = environment?.url;
+        if (!clientUrl) return;
+
+        MessageManager.sendMessage(
+            environmentStyle?.blockWrites ? MessageType.SETWRITEBLOCK : MessageType.CLEARWRITEBLOCK,
+            { clientUrl: clientUrl }
         );
-    }, [environmentStyle, isUnlocked]);
+    }, [environment, environmentStyle]);
 
     useEffect(() => {
         const borderWidth = environmentStyle?.borderWidth ?? 0;

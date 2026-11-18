@@ -9,7 +9,7 @@ import dirtyFields from "./dirtyFields/button";
 import entitiesList from "./entitiesList/button";
 import fetchXmlBuilder from "./fetchXmlBuilder/button";
 import environmentTheme from "./environmentTheme/button";
-import lockdownToggle from "./lockdownToggle/button";
+import environmentGuard from "./environmentGuard/button";
 import formFlags from "./formFlags/button";
 import formToolsV2 from "./formToolsv2/button";
 import impersonation from "./impersonation/button";
@@ -49,7 +49,7 @@ export const ToolPanelButtonList: ToolPanelButton[] = [
     new customApiRunner(),
     new fetchXmlBuilder(),
     new environmentTheme(),
-    new lockdownToggle(),
+    new environmentGuard(),
     new createConfiguration()
 ];
 

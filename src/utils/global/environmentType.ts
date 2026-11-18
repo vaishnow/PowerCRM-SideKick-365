@@ -95,8 +95,14 @@ export type EnvironmentStyle = {
     /** 0 means no border. Capped at 10 by the editor. */
     borderWidth: number;
     showLabel: boolean;
-    /** Accident guard only: blocks clicks, does not stop the Web API or a disabled extension. */
-    lockdown: boolean;
+    /** Network level: refuses write requests to this organization's Web API. */
+    blockWrites: boolean;
+    /** Accident guards: they block clicks, nothing more. */
+    lockCommandBar: boolean;
+    lockFields: boolean;
+    preventSave: boolean;
+    warnOnLoad: boolean;
+    logBlocked: boolean;
 };
 
 /** An override only stores what was changed for that one environment, so every field is optional. */
@@ -125,13 +131,41 @@ const environmentTypeStyles: { [key in EnvironmentType]: Pick<EnvironmentStyle, 
 const defaultStyleOptions = {
     barStyle: BarStyle.None,
     borderWidth: 0,
-    showLabel: true,
-    lockdown: false
+    showLabel: true
 };
+
+const guardAllOn = {
+    blockWrites: true,
+    lockCommandBar: true,
+    lockFields: true,
+    preventSave: true,
+    warnOnLoad: true,
+    logBlocked: true
+};
+const guardAllOff = {
+    blockWrites: false,
+    lockCommandBar: false,
+    lockFields: false,
+    preventSave: false,
+    warnOnLoad: false,
+    logBlocked: false
+};
+
+/** Guards default on where a mistake is expensive. Unknown counts: if we cannot tell, assume the worst. */
+function getDefaultGuard(environmentType: EnvironmentType) {
+    return environmentType === EnvironmentType.Production || environmentType === EnvironmentType.Unknown
+        ? guardAllOn
+        : guardAllOff;
+}
 
 /** What an environment looks like before anyone overrides it. Also what the editor starts from. */
 export function getEnvironmentDefaultStyle(environment: EnvironmentInfo | null): EnvironmentStyle {
-    return { ...environmentTypeStyles[environment?.type ?? EnvironmentType.Unknown], ...defaultStyleOptions };
+    const environmentType = environment?.type ?? EnvironmentType.Unknown;
+    return {
+        ...environmentTypeStyles[environmentType],
+        ...defaultStyleOptions,
+        ...getDefaultGuard(environmentType)
+    };
 }
 
 /**

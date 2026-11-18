@@ -183,20 +183,6 @@ const EnvironmentTheme = forwardRef<ProcessRef, ProcessProps>(function Environme
                         }
                         label={<Typography variant="body2">Show the text in the tools bar</Typography>}
                     />
-                    <FormControlLabel
-                        control={
-                            <Checkbox
-                                size="small"
-                                checked={style.lockdown}
-                                onChange={(event) => setStyle({ ...style, lockdown: event.target.checked })}
-                            />
-                        }
-                        label={
-                            <Typography variant="body2">
-                                Lock this environment (accident guard, not security)
-                            </Typography>
-                        }
-                    />
                     <Stack direction="column" pr={1}>
                         <Typography variant="body2">
                             Border around the Dynamics page: {style.borderWidth}px
