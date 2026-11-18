@@ -43,7 +43,7 @@ export function RetrieveComponentLayers(
             try {
                 const result = await Xrm.WebApi.online.retrieveMultipleRecords(
                     "msdyn_componentlayer",
-                    `?$select=${SELECT}&$filter=(msdyn_componentid eq '${formatId(componentId!).toLowerCase()}' and msdyn_solutioncomponentname eq '${componentName}')`
+                    `?$select=${SELECT}&$filter=(msdyn_componentid eq '${formatId(componentId!).toLowerCase()}' and msdyn_solutioncomponentname eq '${componentName.replace(/'/g, "''")}')`
                 );
                 if (stale) return;
                 setData((result.entities as ComponentLayer[]).sort((a, b) => b.msdyn_order - a.msdyn_order));

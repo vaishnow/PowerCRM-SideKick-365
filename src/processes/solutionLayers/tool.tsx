@@ -51,6 +51,45 @@ const COMPONENT_TYPES: { value: ComponentType; label: string }[] = [
     { value: "WebResource", label: "Web resource" }
 ];
 
+/** Common solution component type names: any other one can be typed in the picker. */
+const ANY_COMPONENT_TYPES = [
+    "Entity",
+    "Attribute",
+    "Relationship",
+    "OptionSet",
+    "EntityKey",
+    "SystemForm",
+    "SavedQuery",
+    "SavedQueryVisualization",
+    "WebResource",
+    "SiteMap",
+    "AppModule",
+    "RibbonCustomization",
+    "Workflow",
+    "Role",
+    "FieldSecurityProfile",
+    "PluginAssembly",
+    "PluginType",
+    "SDKMessageProcessingStep",
+    "SDKMessageProcessingStepImage",
+    "ServiceEndpoint",
+    "ConnectionRole",
+    "EmailTemplate",
+    "Report",
+    "DuplicateRule",
+    "SLA",
+    "ConvertRule",
+    "HierarchyRule",
+    "SimilarityRule",
+    "MobileOfflineProfile",
+    "CustomControl",
+    "CanvasApp",
+    "ConnectionReference",
+    "EnvironmentVariableDefinition"
+];
+
+const GUID_REGEX = /^\{?[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}\}?$/;
+
 type GridRow = ComponentLayer & { isActive: boolean };
 
 const COLUMNS: GridColDef<GridRow>[] = [
@@ -81,6 +120,9 @@ const SolutionLayers = forwardRef<ProcessRef, ProcessProps>(function SolutionLay
     const [webResourceName, setWebResourceName] = useState<string>("");
     const [webResourceId, setWebResourceId] = useState<string | null>(null);
     const [selectedLayer, setSelectedLayer] = useState<ComponentLayer | null>(null);
+    const [showAll, setShowAll] = useState<boolean>(false);
+    const [anyType, setAnyType] = useState<string>("");
+    const [anyId, setAnyId] = useState<string>("");
 
     // The table open in the page is the starting point, and follows navigation.
     useEffect(() => {
@@ -126,7 +168,11 @@ const SolutionLayers = forwardRef<ProcessRef, ProcessProps>(function SolutionLay
         }
     }, [componentType, entities, entityName, attributeId, formContext, webResourceId]);
 
-    const [layers, isFetching, error] = RetrieveComponentLayers(componentType, componentId);
+    const isAnyIdValid = GUID_REGEX.test(anyId.trim());
+    const [layers, isFetching, error] = RetrieveComponentLayers(
+        showAll ? anyType : componentType,
+        showAll ? (isAnyIdValid ? anyId.trim() : null) : componentId
+    );
     const rows = useMemo<GridRow[]>(
         () => layers.map((layer, index) => ({ ...layer, isActive: index === 0 })),
         [layers]
@@ -134,23 +180,50 @@ const SolutionLayers = forwardRef<ProcessRef, ProcessProps>(function SolutionLay
 
     return (
         <Stack spacing={1} padding="10px" height="calc(100% - 20px)">
-            <ToggleButtonGroup
-                size="small"
-                exclusive
-                fullWidth
-                value={componentType}
-                onChange={(event, value) => value && setComponentType(value)}>
-                {COMPONENT_TYPES.map((type) => (
-                    <ToggleButton key={type.value} value={type.value}>
-                        {type.label}
-                    </ToggleButton>
-                ))}
-            </ToggleButtonGroup>
+            <FormControlLabel
+                control={<Checkbox checked={showAll} onChange={(event) => setShowAll(event.target.checked)} />}
+                label="Show all components"
+            />
 
-            {(componentType === "Entity" || componentType === "Attribute") && (
+            {showAll ? (
+                <>
+                    <Autocomplete
+                        size="small"
+                        freeSolo
+                        options={ANY_COMPONENT_TYPES}
+                        inputValue={anyType}
+                        onInputChange={(event, value) => setAnyType(value.trim())}
+                        renderInput={(params) => <TextField {...params} label="Component type" />}
+                    />
+                    <TextField
+                        size="small"
+                        label="Component id"
+                        placeholder="00000000-0000-0000-0000-000000000000"
+                        value={anyId}
+                        onChange={(event) => setAnyId(event.target.value)}
+                        error={!!anyId && !isAnyIdValid}
+                        helperText={anyId && !isAnyIdValid ? "Not a GUID." : " "}
+                    />
+                </>
+            ) : (
+                <ToggleButtonGroup
+                    size="small"
+                    exclusive
+                    fullWidth
+                    value={componentType}
+                    onChange={(event, value) => value && setComponentType(value)}>
+                    {COMPONENT_TYPES.map((type) => (
+                        <ToggleButton key={type.value} value={type.value}>
+                            {type.label}
+                        </ToggleButton>
+                    ))}
+                </ToggleButtonGroup>
+            )}
+
+            {!showAll && (componentType === "Entity" || componentType === "Attribute") && (
                 <EntitySelector entityname={entityName} setEntityname={setEntityName} fullWidth />
             )}
-            {componentType === "Attribute" && (
+            {!showAll && componentType === "Attribute" && (
                 <Autocomplete
                     size="small"
                     options={attributes}
@@ -161,14 +234,14 @@ const SolutionLayers = forwardRef<ProcessRef, ProcessProps>(function SolutionLay
                     renderInput={(params) => <TextField {...params} label="Attribute" />}
                 />
             )}
-            {componentType === "SystemForm" && (
+            {!showAll && componentType === "SystemForm" && (
                 <Typography variant="body2">
                     {componentId
                         ? `Current form: ${formContext?.ui?.formSelector?.getCurrentItem()?.getLabel()}`
                         : "Open a record form to see its layers."}
                 </Typography>
             )}
-            {componentType === "WebResource" && (
+            {!showAll && componentType === "WebResource" && (
                 <TextField
                     size="small"
                     label="Web resource name"
