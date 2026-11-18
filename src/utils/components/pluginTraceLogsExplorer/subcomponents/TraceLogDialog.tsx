@@ -204,7 +204,7 @@ const TraceLogDialog = React.memo((props: DialogProps) => {
                                     container
                                     rowSpacing={1.5}
                                     columnSpacing={6}
-                                    sx={{ width: "100%" }}
+                                    sx={{ width: "100%", minHeight: 0, overflowY: "auto" }}
                                     pl={2}>
                                     <TraceLogField
                                         label="Operation Type"

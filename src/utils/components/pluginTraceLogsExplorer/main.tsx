@@ -1,9 +1,12 @@
 import ErrorIcon from "@mui/icons-material/Error";
 import ErrorOutlineIcon from "@mui/icons-material/ErrorOutline";
 import {
+    Alert,
+    Autocomplete,
     Checkbox,
     createTheme,
     Stack,
+    TextField,
     ThemeProvider,
     Tooltip,
     Typography,
@@ -22,7 +25,7 @@ import FilterInput from "../FilterInput";
 import { TraceLogsAPIContext } from "./subcomponents/contexts";
 import PluginTraceLogsList from "./subcomponents/PluginTraceLogsList";
 import TraceLogDialog from "./subcomponents/TraceLogDialog";
-import { type PluginTraceLog } from "./type";
+import { type PluginTraceLog, type SdkMessageProcessingStep } from "./type";
 
 const refreshInterval = 60;
 
@@ -73,6 +76,40 @@ const PluginTraceLogsPane = React.memo((props: PluginTraceLogsPaneProps) => {
     const [filterDateMin, setFilterDateMin] = useState<Dayjs | null>(null);
     const [filterDateMax, setFilterDateMax] = useState<Dayjs | null>(null);
     const [errorOnly, setErrorOnly] = useState<boolean>(false);
+    const [filterClass, setFilterClass] = useState<string | null>(null);
+    const [filterStep, setFilterStep] = useState<SdkMessageProcessingStep | null>(null);
+    const [steps, setSteps] = useState<SdkMessageProcessingStep[]>([]);
+    const [loggingOff, setLoggingOff] = useState<boolean>(false);
+
+    const classNames = useMemo(
+        () => [...new Set(pluginTraceLogs.map((log) => log.typename).filter(Boolean))].sort(),
+        [pluginTraceLogs]
+    );
+
+    const stepIds = useMemo(
+        () => [...new Set(pluginTraceLogs.map((log) => log.pluginstepid).filter(Boolean))].join(","),
+        [pluginTraceLogs]
+    );
+
+    useEffect(() => {
+        if (!stepIds) return;
+        // shortcut: all ids in one GET, switch to POST $batch if URL length limits hit
+        Xrm.WebApi.online
+            .retrieveMultipleRecords(
+                "sdkmessageprocessingstep",
+                `?$select=name&$orderby=name&$filter=${stepIds
+                    .split(",")
+                    .map((id) => `sdkmessageprocessingstepid eq ${id}`)
+                    .join(" or ")}`
+            )
+            .then((result) => setSteps(result.entities), console.error);
+    }, [stepIds]);
+
+    useEffect(() => {
+        Xrm.WebApi.online
+            .retrieveMultipleRecords("organization", "?$select=plugintracelogsetting")
+            .then((result) => setLoggingOff(result.entities[0]?.plugintracelogsetting === 0), console.error);
+    }, []);
 
     const pluginTraceLogsFiltered = useMemo(
         () =>
@@ -81,7 +118,9 @@ const PluginTraceLogsPane = React.memo((props: PluginTraceLogsPaneProps) => {
                     log.primaryentity.includes(filterEntity.toLowerCase()) &&
                     log.messagename
                         .toLowerCase()
-                        .includes(filterMessageName.toLowerCase());
+                        .includes(filterMessageName.toLowerCase()) &&
+                    (!filterClass || log.typename === filterClass) &&
+                    (!filterStep || log.pluginstepid === filterStep.sdkmessageprocessingstepid);
                 const dateFilterMin =
                     !filterDateMin ||
                     dayjs(log.performanceexecutionstarttime) >= filterDateMin;
@@ -105,7 +144,9 @@ const PluginTraceLogsPane = React.memo((props: PluginTraceLogsPaneProps) => {
             filterMessageName,
             filterDateMin,
             filterDateMax,
-            errorOnly
+            errorOnly,
+            filterClass,
+            filterStep
         ]
     );
 
@@ -153,6 +194,11 @@ const PluginTraceLogsPane = React.memo((props: PluginTraceLogsPaneProps) => {
         <ThemeProvider theme={theme}>
             <Stack direction="column" width="100%" height="100%">
                 <Stack direction="column" padding={1} spacing={0.5}>
+                    {loggingOff && (
+                        <Alert severity="warning">
+                            Plug-in trace logging is Off for this org (System Settings &gt; Customization).
+                        </Alert>
+                    )}
                     <Stack direction="row" spacing={0.5}>
                         <EntitySelector
                             key={"plugintracelogsAutocomplete"}
@@ -188,6 +234,28 @@ const PluginTraceLogsPane = React.memo((props: PluginTraceLogsPaneProps) => {
                                 }
                             />
                         </Tooltip>
+                    </Stack>
+                    <Stack direction="row" spacing={0.5}>
+                        <Autocomplete
+                            size="small"
+                            fullWidth
+                            options={classNames}
+                            value={filterClass}
+                            onChange={(_, className) => setFilterClass(className)}
+                            renderInput={(params) => <TextField {...params} label="Plugin Class" />}
+                        />
+                        <Autocomplete
+                            size="small"
+                            fullWidth
+                            options={steps}
+                            value={filterStep}
+                            onChange={(_, step) => setFilterStep(step)}
+                            getOptionLabel={(step) => step.name}
+                            isOptionEqualToValue={(a, b) =>
+                                a.sdkmessageprocessingstepid === b.sdkmessageprocessingstepid
+                            }
+                            renderInput={(params) => <TextField {...params} label="Step Name" />}
+                        />
                     </Stack>
                     <Stack direction="row" spacing={0.5}>
                         <DateTimePicker

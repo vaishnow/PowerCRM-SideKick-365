@@ -84,8 +84,6 @@ export const defaultToolList: StorageConfiguration[] = ToolPanelButtonList.map((
 });
 
 //* Workflow Activities Explorer
-//* pluginTrace: add filtering on step name (maybe add an accordeon navigation bar containing all filtering options)
-//! pluginTrace: Context section croped when screen too small
 //! update: lookups with multiple targets use only one for the grid explorer
 //! update: lookups with multiple targers cannot create/update because it miss the target in the logicalname
 //! related records: errors during retreiving (Account - OneToMany)
