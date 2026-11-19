@@ -41,6 +41,7 @@ import {
     BarStyle,
     defaultEnvironmentTheme,
     resolveEnvironmentStyle,
+    ENVIRONMENT_THEME_CHANGED_EVENT,
     STORAGE_EnvironmentTheme,
     type EnvironmentInfo,
     type EnvironmentStyle,
@@ -64,12 +65,19 @@ export const MainScreen: React.FunctionComponent = () => {
     const [environmentTheme, setEnvironmentTheme] = useState<TYPE_EnvironmentTheme>(defaultEnvironmentTheme);
 
     useEffect(() => {
-        MessageManager.sendMessage(MessageType.GETCONFIGURATION, {
-            key: STORAGE_EnvironmentTheme
-        }).then(function (response: TYPE_EnvironmentTheme | null) {
-            if (!response) return;
-            setEnvironmentTheme({ ...defaultEnvironmentTheme, ...response });
-        });
+        const load = () => {
+            MessageManager.sendMessage(MessageType.GETCONFIGURATION, {
+                key: STORAGE_EnvironmentTheme
+            }).then(function (response: TYPE_EnvironmentTheme | null) {
+                if (!response) return;
+                setEnvironmentTheme({ ...defaultEnvironmentTheme, ...response });
+            });
+        };
+
+        load();
+        // The editors live in their own roots, so a save there only reaches us through this event.
+        window.addEventListener(ENVIRONMENT_THEME_CHANGED_EVENT, load);
+        return () => window.removeEventListener(ENVIRONMENT_THEME_CHANGED_EVENT, load);
     }, []);
 
     const environmentStyle = useMemo(
@@ -208,10 +216,12 @@ const MainScreenCustomPanel: React.FunctionComponent<MainScreenCustomPanelProps>
         const rules: { [selector: string]: string[] } = {};
 
         if (environmentStyle?.lockCommandBar) {
-            // Blocked per button, not per bar, so individual harmless commands can stay live.
-            rules['[data-id="CommandBar"] button'] = ["pointer-events: none", "opacity: 0.5"];
+            // The whole bar, not its buttons: D365 handles the click on a wrapper, so making only
+            // the button inert let the click fall through to that wrapper and still fire.
+            // A descendant can re-enable itself with pointer-events:auto, so the allowlist survives.
+            rules['[data-id="CommandBar"]'] = ["pointer-events: none", "opacity: 0.5"];
             // topBar is a data-id, not an id - verified against a live org.
-            rules['[data-id="topBar"] [data-id="CommandBar"] button'] = ["pointer-events: auto", "opacity: 1"];
+            rules['[data-id="topBar"] [data-id="CommandBar"]'] = ["pointer-events: auto", "opacity: 1"];
             rules[
                 '[data-id="CommandBar"] button[data-id$=".RefreshModernButton"],[data-id="CommandBar"] button[data-id$=".CheckAccess"]'
             ] = ["pointer-events: auto", "opacity: 1"];

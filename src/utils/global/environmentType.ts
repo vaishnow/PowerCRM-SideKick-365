@@ -131,18 +131,9 @@ const environmentTypeStyles: { [key in EnvironmentType]: Pick<EnvironmentStyle, 
 const defaultStyleOptions = {
     barStyle: BarStyle.None,
     borderWidth: 0,
-    showLabel: true
-};
-
-const guardAllOn = {
-    blockWrites: true,
-    lockCommandBar: true,
-    lockFields: true,
-    preventSave: true,
-    warnOnLoad: true,
-    logBlocked: true
-};
-const guardAllOff = {
+    showLabel: true,
+    // Every guard is opt-in, on every environment type including Production. Arming them for
+    // someone automatically blocks real work on an org they never configured.
     blockWrites: false,
     lockCommandBar: false,
     lockFields: false,
@@ -151,21 +142,9 @@ const guardAllOff = {
     logBlocked: false
 };
 
-/** Guards default on where a mistake is expensive. Unknown counts: if we cannot tell, assume the worst. */
-function getDefaultGuard(environmentType: EnvironmentType) {
-    return environmentType === EnvironmentType.Production || environmentType === EnvironmentType.Unknown
-        ? guardAllOn
-        : guardAllOff;
-}
-
 /** What an environment looks like before anyone overrides it. Also what the editor starts from. */
 export function getEnvironmentDefaultStyle(environment: EnvironmentInfo | null): EnvironmentStyle {
-    const environmentType = environment?.type ?? EnvironmentType.Unknown;
-    return {
-        ...environmentTypeStyles[environmentType],
-        ...defaultStyleOptions,
-        ...getDefaultGuard(environmentType)
-    };
+    return { ...environmentTypeStyles[environment?.type ?? EnvironmentType.Unknown], ...defaultStyleOptions };
 }
 
 /**
@@ -184,4 +163,12 @@ export function resolveEnvironmentStyle(
         ...getEnvironmentDefaultStyle(environment),
         ...(environment ? theme.overrides[environment.url] : undefined)
     };
+}
+
+// Literal, not PROJECT_PREFIX: importing var.ts from here would close an import cycle.
+export const ENVIRONMENT_THEME_CHANGED_EVENT = "powercrm-sidekick-365-environmentthemechanged";
+
+/** Each tool is its own content-script bundle, so the main panel only hears about a save via window. */
+export function notifyEnvironmentThemeChanged() {
+    window.dispatchEvent(new CustomEvent(ENVIRONMENT_THEME_CHANGED_EVENT));
 }

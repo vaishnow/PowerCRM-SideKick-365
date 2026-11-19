@@ -19,6 +19,7 @@ import {
     BarStyle,
     defaultEnvironmentTheme,
     getEnvironmentDefaultStyle,
+    notifyEnvironmentThemeChanged,
     STORAGE_EnvironmentTheme,
     type EnvironmentStyle,
     type TYPE_EnvironmentTheme
@@ -79,6 +80,7 @@ const EnvironmentTheme = forwardRef<ProcessRef, ProcessProps>(function Environme
                 key: STORAGE_EnvironmentTheme,
                 configurations: updatedTheme
             });
+            notifyEnvironmentThemeChanged();
 
             setConfigurationSaved(true);
             setTimeout(() => {
@@ -96,6 +98,7 @@ const EnvironmentTheme = forwardRef<ProcessRef, ProcessProps>(function Environme
                 key: STORAGE_EnvironmentTheme,
                 configurations: updatedTheme
             });
+            notifyEnvironmentThemeChanged();
         },
         [environmentTheme]
     );
@@ -104,7 +107,7 @@ const EnvironmentTheme = forwardRef<ProcessRef, ProcessProps>(function Environme
         <Stack direction="column" spacing={1} width="-webkit-fill-available" height="calc(100% - 20px)" padding="10px">
             <Alert severity="info" sx={{ py: 0 }}>
                 <Typography variant="body2">
-                    The saved configuration will be applied after refreshing the page.
+                    Changes apply immediately. No page refresh needed.
                 </Typography>
             </Alert>
 

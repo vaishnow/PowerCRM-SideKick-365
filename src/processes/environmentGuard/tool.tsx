@@ -11,6 +11,7 @@ import { ProcessButton, type ProcessProps, type ProcessRef } from "../../utils/g
 import {
     defaultEnvironmentTheme,
     getEnvironmentDefaultStyle,
+    notifyEnvironmentThemeChanged,
     STORAGE_EnvironmentTheme,
     type EnvironmentStyle,
     type TYPE_EnvironmentTheme
@@ -123,6 +124,7 @@ const EnvironmentGuard = forwardRef<ProcessRef, ProcessProps>(function Environme
                 key: STORAGE_EnvironmentTheme,
                 configurations: updated
             });
+            notifyEnvironmentThemeChanged();
         },
         [environment, environmentTheme]
     );
