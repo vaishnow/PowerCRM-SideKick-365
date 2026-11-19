@@ -1,14 +1,19 @@
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
+import Checkbox from "@mui/material/Checkbox";
 import Divider from "@mui/material/Divider";
 import FormControlLabel from "@mui/material/FormControlLabel";
+import MenuItem from "@mui/material/MenuItem";
+import Slider from "@mui/material/Slider";
 import Stack from "@mui/material/Stack";
 import Switch from "@mui/material/Switch";
+import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { forwardRef, useCallback, useEffect, useMemo, useState } from "react";
 
 import { ProcessButton, type ProcessProps, type ProcessRef } from "../../utils/global/.processClass";
 import {
+    BarStyle,
     defaultEnvironmentTheme,
     getEnvironmentDefaultStyle,
     notifyEnvironmentThemeChanged,
@@ -78,6 +83,7 @@ const EnvironmentGuard = forwardRef<ProcessRef, ProcessProps>(function Environme
     const [environmentTheme, setEnvironmentTheme] = useState<TYPE_EnvironmentTheme>(defaultEnvironmentTheme);
     const [style, setStyle] = useState<EnvironmentStyle | null>(null);
     const [blocked, setBlocked] = useState<BlockedRequest[]>([]);
+    const [appearanceSaved, setAppearanceSaved] = useState<boolean>(false);
 
     useEffect(() => {
         MessageManager.sendMessage(MessageType.GETCONFIGURATION, { key: STORAGE_EnvironmentTheme }).then(function (
@@ -90,6 +96,7 @@ const EnvironmentGuard = forwardRef<ProcessRef, ProcessProps>(function Environme
 
     const defaultStyle = useMemo(() => getEnvironmentDefaultStyle(environment), [environment]);
 
+    // The editor only opens once the environment is known, otherwise it would edit the wrong url.
     useEffect(() => {
         if (!environment) return;
         setStyle({ ...defaultStyle, ...environmentTheme.overrides[environment.url] });
@@ -107,6 +114,15 @@ const EnvironmentGuard = forwardRef<ProcessRef, ProcessProps>(function Environme
         props.setBadge(blocked.length || null);
     }, [blocked, props]);
 
+    const persist = useCallback((updated: TYPE_EnvironmentTheme) => {
+        setEnvironmentTheme(updated);
+        MessageManager.sendMessage(MessageType.SETCONFIGURATION, {
+            key: STORAGE_EnvironmentTheme,
+            configurations: updated
+        });
+        notifyEnvironmentThemeChanged();
+    }, []);
+
     const save = useCallback(
         (next: EnvironmentStyle | null) => {
             if (!environment) return;
@@ -118,15 +134,9 @@ const EnvironmentGuard = forwardRef<ProcessRef, ProcessProps>(function Environme
                 delete overrides[environment.url];
             }
 
-            const updated = { ...environmentTheme, overrides: overrides };
-            setEnvironmentTheme(updated);
-            MessageManager.sendMessage(MessageType.SETCONFIGURATION, {
-                key: STORAGE_EnvironmentTheme,
-                configurations: updated
-            });
-            notifyEnvironmentThemeChanged();
+            persist({ ...environmentTheme, overrides: overrides });
         },
-        [environment, environmentTheme]
+        [environment, environmentTheme, persist]
     );
 
     const toggle = useCallback(
@@ -139,6 +149,12 @@ const EnvironmentGuard = forwardRef<ProcessRef, ProcessProps>(function Environme
         [style, save]
     );
 
+    const saveAppearance = useCallback(() => {
+        save(style);
+        setAppearanceSaved(true);
+        setTimeout(() => setAppearanceSaved(false), 2000);
+    }, [save, style]);
+
     return (
         <Stack direction="column" spacing={1} width="-webkit-fill-available" height="calc(100% - 20px)" padding="10px">
             <Alert severity="warning" sx={{ py: 0 }}>
@@ -146,6 +162,22 @@ const EnvironmentGuard = forwardRef<ProcessRef, ProcessProps>(function Environme
                     An accident guard, not a security control. It stops this browser while the extension is on.
                 </Typography>
             </Alert>
+
+            <FormControlLabel
+                sx={{ pl: 2 }}
+                control={
+                    <Switch
+                        checked={environmentTheme.enabled}
+                        onChange={(event) => persist({ ...environmentTheme, enabled: event.target.checked })}
+                    />
+                }
+                label={<Typography variant="body2">Enabled for every environment</Typography>}
+            />
+            <Typography variant="caption" color="text.secondary" pl={2}>
+                Off turns colouring and every guard off everywhere, whatever each environment is set to.
+            </Typography>
+
+            <Divider />
 
             {!environment && <Typography variant="body2">Identifying the current environment...</Typography>}
 
@@ -158,8 +190,81 @@ const EnvironmentGuard = forwardRef<ProcessRef, ProcessProps>(function Environme
                         {environment.url}
                     </Typography>
                     <Typography variant="caption">Detected as {environment.type}</Typography>
+                    <Typography variant="caption" color="text.secondary">
+                        Everything below applies to this environment only.
+                    </Typography>
 
                     <Divider />
+
+                    <Typography variant="subtitle2">Appearance</Typography>
+                    <Typography variant="caption" color="text.secondary">
+                        So a Production environment is not mistaken for a Sandbox. An environment that cannot be
+                        identified uses the Production colour. Press Save to apply.
+                    </Typography>
+
+                    <Stack direction="row" spacing={1} alignItems="center" pt={1}>
+                        <TextField
+                            size="small"
+                            fullWidth
+                            label="Text"
+                            value={style.label}
+                            onChange={(event) => setStyle({ ...style, label: event.target.value })}
+                        />
+                        <input
+                            type="color"
+                            value={style.color}
+                            onChange={(event) => setStyle({ ...style, color: event.target.value })}
+                        />
+                    </Stack>
+
+                    <TextField
+                        select
+                        size="small"
+                        fullWidth
+                        label="Tools bar"
+                        value={style.barStyle}
+                        onChange={(event) => setStyle({ ...style, barStyle: event.target.value as BarStyle })}>
+                        <MenuItem value={BarStyle.None}>None</MenuItem>
+                        <MenuItem value={BarStyle.Tint}>Tint</MenuItem>
+                        <MenuItem value={BarStyle.Solid}>Solid colour</MenuItem>
+                    </TextField>
+
+                    <FormControlLabel
+                        control={
+                            <Checkbox
+                                size="small"
+                                checked={style.showLabel}
+                                onChange={(event) => setStyle({ ...style, showLabel: event.target.checked })}
+                            />
+                        }
+                        label={<Typography variant="body2">Show the text in the tools bar</Typography>}
+                    />
+
+                    <Stack direction="column" pr={1}>
+                        <Typography variant="body2">Border around the Dynamics page: {style.borderWidth}px</Typography>
+                        <Slider
+                            size="small"
+                            min={0}
+                            max={10}
+                            step={1}
+                            marks
+                            valueLabelDisplay="auto"
+                            value={style.borderWidth}
+                            onChange={(event, value) => setStyle({ ...style, borderWidth: value as number })}
+                        />
+                    </Stack>
+
+                    <Button variant="contained" onClick={saveAppearance}>
+                        {appearanceSaved ? "Saved" : "Save appearance"}
+                    </Button>
+
+                    <Divider />
+
+                    <Typography variant="subtitle2">Guards</Typography>
+                    <Typography variant="caption" color="text.secondary" pb={1}>
+                        Each one applies the moment you switch it, which is also the way out of a guarded environment.
+                        Switching one also saves any appearance edit above.
+                    </Typography>
 
                     {GUARDS.map((guard) => (
                         <Stack key={guard.key} direction="column">
@@ -179,7 +284,7 @@ const EnvironmentGuard = forwardRef<ProcessRef, ProcessProps>(function Environme
                     ))}
 
                     <Button size="small" onClick={() => save(null)}>
-                        Reset to defaults for this environment
+                        Reset this environment to its detected defaults
                     </Button>
 
                     <Divider />

@@ -8,7 +8,6 @@ import customApiRunner from "./customApiRunner/button";
 import dirtyFields from "./dirtyFields/button";
 import entitiesList from "./entitiesList/button";
 import fetchXmlBuilder from "./fetchXmlBuilder/button";
-import environmentTheme from "./environmentTheme/button";
 import environmentGuard from "./environmentGuard/button";
 import formFlags from "./formFlags/button";
 import formToolsV2 from "./formToolsv2/button";
@@ -48,7 +47,6 @@ export const ToolPanelButtonList: ToolPanelButton[] = [
     new workflowExplorer(),
     new customApiRunner(),
     new fetchXmlBuilder(),
-    new environmentTheme(),
     new environmentGuard(),
     new createConfiguration()
 ];

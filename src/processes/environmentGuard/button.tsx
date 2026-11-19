@@ -20,15 +20,19 @@ class EnvironmentGuardButton extends ToolPanelButton {
         this.description = (
             <>
                 <Typography>
-                    <i>Makes an environment refuse changes, so a stray click cannot land in production.</i>
+                    <i>Know which environment you are in, and make it refuse changes you did not mean to make.</i>
                 </Typography>
                 <Typography>
-                    Blocks <b>write requests</b> to the Web API, dims the <b>command bar</b> except Refresh and
-                    Check Access, locks <b>form fields</b>, refuses <b>saves</b>, and logs what it stopped.
+                    Colours the tools bar by <b>environment type</b>, so a Production environment is not mistaken for
+                    a Sandbox. An environment that cannot be identified uses the <b>Production</b> colour.
                 </Typography>
                 <Typography>
-                    Every guard is <u>individually togglable per environment</u>, and all of them are on by default
-                    once an environment is identified as <b>Production</b>.
+                    Then, optionally, blocks <b>write requests</b> to the Web API, dims the <b>command bar</b> except
+                    Refresh and Check Access, locks <b>form fields</b>, refuses <b>saves</b>, and logs what it stopped.
+                </Typography>
+                <Typography>
+                    Colours, texts and guards are all set <u>per environment</u>, keyed on its url. Every guard starts
+                    off, on every environment type.
                 </Typography>
                 <Typography>
                     This is an <b>accident guard, not a security control</b>: it stops this browser while the
