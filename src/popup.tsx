@@ -1,11 +1,11 @@
 
-import { Divider, Paper, Tooltip } from "@mui/material";
+import { Checkbox, Divider, FormControlLabel, MenuItem, Paper, Switch, TextField, Tooltip } from "@mui/material";
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
 import Container from "@mui/material/Container";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { KoFiIcon } from "~icons/BuyMeACoffee";
 import BlackWhiteIconButton from "~utils/components/BlackWhiteIconButton";
 import { STORAGE_ListName, STORAGE_DontShowInfo } from "~utils/global/var";
@@ -19,12 +19,77 @@ import GitHubIcon from "@mui/icons-material/GitHub";
 
 import packageJson from "package.json";
 import { GetExtensionId } from "~utils/global/common";
+import {
+    buildFlagsUrl,
+    FCB_CACHE_BITS,
+    NAVBAR_MODES,
+    parseFlagsUrl,
+    TRACE_LEVELS,
+    validateFlags,
+    type FormFlagsState
+} from "~processes/formFlags/urlFlags";
+import {
+    defaultEnvironmentTheme,
+    STORAGE_EnvironmentTheme,
+    type TYPE_EnvironmentTheme
+} from "~utils/global/environmentType";
+
+// shortcut: only recognises Dataverse online hosts and main.aspx urls, on-prem custom hosts outside main.aspx read as non-D365.
+function isD365Url(url: string | undefined): boolean {
+    if (!url) return false;
+    try {
+        const urlObject = new URL(url);
+        return urlObject.hostname.endsWith(".dynamics.com") || urlObject.pathname.endsWith("/main.aspx");
+    } catch {
+        return false;
+    }
+}
 
 
 const OptionsScreen: React.FunctionComponent = () => {
 
     const extensionId = chrome.runtime.id;
     const [processesList, setProcessList] = useChromeStorage<StorageConfiguration[]>(STORAGE_ListName);
+
+    const [activeTab, setActiveTab] = useState<chrome.tabs.Tab | null>(null);
+    const [flags, setFlags] = useState<FormFlagsState | null>(null);
+    const [environmentTheme, setEnvironmentTheme] = useState<TYPE_EnvironmentTheme>(defaultEnvironmentTheme);
+
+    useEffect(() => {
+        chrome.tabs.query({ active: true, currentWindow: true }, function (tabs) {
+            const tab = tabs[0];
+            if (!tab) return;
+            setActiveTab(tab);
+            if (isD365Url(tab.url)) setFlags(parseFlagsUrl(tab.url!));
+        });
+        chrome.runtime.sendMessage({ type: MessageType.GETCONFIGURATION, data: { key: STORAGE_EnvironmentTheme } },
+            function (response: TYPE_EnvironmentTheme | null) {
+                if (response) setEnvironmentTheme({ ...defaultEnvironmentTheme, ...response });
+            }
+        );
+    }, []);
+
+    const isD365 = isD365Url(activeTab?.url);
+    const flagsUrl = useMemo(() => (flags && activeTab?.url ? buildFlagsUrl(activeTab.url, flags) : null), [flags, activeTab]);
+    const flagsError = useMemo(() => (flags ? validateFlags(flags) : null), [flags]);
+
+    const reloadWithFlags = useCallback(() => {
+        if (!activeTab?.id || !flagsUrl) return;
+        chrome.tabs.update(activeTab.id, { url: flagsUrl });
+        window.close();
+    }, [activeTab, flagsUrl]);
+
+    const hardRefresh = useCallback(() => {
+        if (!activeTab?.id) return;
+        chrome.tabs.reload(activeTab.id, { bypassCache: true });
+        window.close();
+    }, [activeTab]);
+
+    const setEnvironmentThemeEnabled = useCallback((enabled: boolean) => {
+        const updatedTheme = { ...environmentTheme, enabled: enabled };
+        setEnvironmentTheme(updatedTheme);
+        chrome.runtime.sendMessage({ type: MessageType.SETCONFIGURATION, data: { key: STORAGE_EnvironmentTheme, configurations: updatedTheme } });
+    }, [environmentTheme]);
 
 
     const resetImpersonate = useCallback(() => {
@@ -97,6 +162,100 @@ const OptionsScreen: React.FunctionComponent = () => {
                         PowerCRM SideKick 365 adds a panel at the right of Microsoft Dynamics 365 pages.
                     </Typography>
                 </Alert>
+
+                <Paper variant='outlined' sx={{ p: 1 }}>
+                    <Stack direction='column' spacing={1}>
+                        <Typography fontWeight='bold' fontSize='0.95rem'>Quick Actions</Typography>
+                        {!isD365 && (
+                            <Typography variant='caption' color='text.secondary'>
+                                The active tab is not a Dynamics 365 page.
+                            </Typography>
+                        )}
+
+                        <Stack direction='row' spacing={1} alignItems='center' flexWrap='wrap' useFlexGap>
+                            <FormControlLabel
+                                disabled={!flags}
+                                control={
+                                    <Checkbox
+                                        size='small'
+                                        checked={flags?.handlers.on ?? false}
+                                        onChange={(e) => flags && setFlags({ ...flags, handlers: { ...flags.handlers, on: e.target.checked } })}
+                                    />
+                                }
+                                label='Disable form handlers'
+                            />
+                            <FormControlLabel
+                                disabled={!flags}
+                                control={
+                                    <Checkbox
+                                        size='small'
+                                        checked={flags?.fcbCaches.length === FCB_CACHE_BITS.length}
+                                        indeterminate={!!flags && flags.fcbCaches.length > 0 && flags.fcbCaches.length < FCB_CACHE_BITS.length}
+                                        onChange={(e) => flags && setFlags({ ...flags, fcbCaches: e.target.checked ? FCB_CACHE_BITS.map((bit) => bit.name) : [] })}
+                                    />
+                                }
+                                label='Disable client caches'
+                            />
+                        </Stack>
+
+                        <Stack direction='row' spacing={1}>
+                            <TextField
+                                select
+                                size='small'
+                                fullWidth
+                                label='Navbar'
+                                disabled={!flags}
+                                value={flags?.navbar ?? ""}
+                                onChange={(e) => flags && setFlags({ ...flags, navbar: e.target.value as FormFlagsState["navbar"] })}>
+                                {NAVBAR_MODES.map((mode) => (
+                                    <MenuItem key={mode} value={mode}>{mode || "Default"}</MenuItem>
+                                ))}
+                            </TextField>
+                            <TextField
+                                select
+                                size='small'
+                                fullWidth
+                                label='Trace level'
+                                disabled={!flags}
+                                value={flags?.traceLevel ?? ""}
+                                onChange={(e) => flags && setFlags({ ...flags, traceLevel: e.target.value as FormFlagsState["traceLevel"] })}>
+                                {TRACE_LEVELS.map((level) => (
+                                    <MenuItem key={level} value={level}>{level || "Default"}</MenuItem>
+                                ))}
+                            </TextField>
+                        </Stack>
+                        {flagsError && (
+                            <Typography variant='caption' color='error'>{flagsError}</Typography>
+                        )}
+
+                        <Stack direction='row' spacing={1}>
+                            <Button
+                                variant='contained'
+                                fullWidth
+                                disabled={!flagsUrl || flagsUrl === activeTab?.url || !!flagsError}
+                                onClick={reloadWithFlags}>
+                                Reload with flags
+                            </Button>
+                            <Button
+                                variant='contained'
+                                fullWidth
+                                disabled={!isD365}
+                                onClick={hardRefresh}>
+                                Hard refresh
+                            </Button>
+                        </Stack>
+
+                        <FormControlLabel
+                            control={
+                                <Switch
+                                    checked={environmentTheme.enabled}
+                                    onChange={(e) => setEnvironmentThemeEnabled(e.target.checked)}
+                                />
+                            }
+                            label='Environment colours (applies after refresh)'
+                        />
+                    </Stack>
+                </Paper>
 
                 <Alert severity='info'>
                     <Typography component='p' fontSize='0.95rem'>
