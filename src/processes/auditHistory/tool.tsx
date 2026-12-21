@@ -1,4 +1,5 @@
 import CancelIcon from "@mui/icons-material/Cancel";
+import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import FullscreenIcon from "@mui/icons-material/Fullscreen";
@@ -20,6 +21,7 @@ import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import Typography from "@mui/material/Typography";
 import { alpha, type SxProps, type Theme } from "@mui/material/styles";
 import { DataGrid, gridClasses, type GridColDef } from "@mui/x-data-grid";
+import { SnackbarProvider } from "notistack";
 import { DateTimePicker, LocalizationProvider } from "@mui/x-date-pickers";
 import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
 import dayjs, { type Dayjs } from "dayjs";
@@ -33,6 +35,7 @@ import { CustomLoadingOverlay, CustomNoRowsOverlay } from "../../utils/component
 import { ProcessButton, type ProcessProps, type ProcessRef } from "../../utils/global/.processClass";
 import { getCurrentDynamics365DateTimeFormat, getRecordUrl } from "../../utils/global/common";
 import { PROJECT_PREFIX } from "../../utils/global/var";
+import useCopyWithSnack from "../../utils/hooks/use/useCopyWithSnack";
 import { useCurrentRecord } from "../../utils/hooks/use/useCurrentRecord";
 import { RetrieveRecordLookups } from "../../utils/hooks/XrmApi/RetrieveRecordLookups";
 import { RetrieveRelationShipOneToMany } from "../../utils/hooks/XrmApi/RetrieveRelationShipOneToMany";
@@ -109,6 +112,56 @@ function ChangedValueCell(props: { label: string; entityName: string; recordId: 
 
     return <RecordLinkCell label={label} entityName={entityName} recordId={recordId} />;
 }
+
+/**
+ * Wraps any cell: narrow columns cut the text, so the full text shows on hover, and a copy button
+ * appears with it.
+ */
+function CopyableCell(props: { text: string; children: React.ReactNode }) {
+    const { text, children } = props;
+    const copy = useCopyWithSnack();
+
+    return (
+        <Stack
+            direction="row"
+            width="100%"
+            minWidth={0}
+            title={text}
+            sx={{ "&:hover .audit-copy": { visibility: "visible" } }}>
+            <Box flexGrow={1} minWidth={0} overflow="hidden">
+                {children}
+            </Box>
+            {text && (
+                <IconButton
+                    className="audit-copy"
+                    size="small"
+                    title="Copy"
+                    sx={{ visibility: "hidden", p: 0, ml: 0.5 }}
+                    onClick={(event) => {
+                        event.stopPropagation();
+                        copy(text);
+                    }}>
+                    {/* Inline cursor: the host page stylesheet wins over the button's own. */}
+                    <ContentCopyIcon sx={{ fontSize: 14 }} style={{ cursor: "pointer" }} />
+                </IconButton>
+            )}
+        </Stack>
+    );
+}
+
+/** Every column renders through CopyableCell, around its own renderCell or plain text. */
+const withCopy = (column: GridColDef): GridColDef => ({
+    ...column,
+    renderCell: (params) => (
+        <CopyableCell text={String(params.formattedValue ?? "")}>
+            {column.renderCell?.(params) ?? (
+                <Typography variant="body2" noWrap>
+                    {params.formattedValue}
+                </Typography>
+            )}
+        </CopyableCell>
+    )
+});
 
 /**
  * Event level cells are merged down the attribute rows of one audit record. Spanning on the audit
@@ -352,7 +405,7 @@ const AuditHistory = forwardRef<ProcessRef, ProcessProps>(function AuditHistory(
                     return { ...column, valueGetter: (value: string, row: AuditRow) => attributeLabel(row) };
                 }
                 return column;
-            }),
+            }).map(withCopy),
         [dateTimeFormat, attributeLabel, appTimeZone, appOffset]
     );
 
@@ -384,14 +437,25 @@ const AuditHistory = forwardRef<ProcessRef, ProcessProps>(function AuditHistory(
 
     return (
         <LocalizationProvider dateAdapter={AdapterDayjs}>
+            <SnackbarProvider dense maxSnack={3}>
             <Stack
                 direction="column"
                 width="100%"
                 height="100%"
                 // Fixed rather than a dialog: the grid is not remounted, so its state survives.
+                // The panel drawer is its own stacking context, so no z-index lifts this over the
+                // extension's tool list: the 47px strip it takes on the right is left uncovered.
                 sx={
                     isFullScreen
-                        ? { position: "fixed", inset: 0, zIndex: 1300, bgcolor: "background.paper" }
+                        ? {
+                              position: "fixed",
+                              top: 0,
+                              left: 0,
+                              bottom: 0,
+                              right: 47,
+                              zIndex: 1300,
+                              bgcolor: "background.paper"
+                          }
                         : undefined
                 }>
                 <Stack direction="column" p={1} spacing={0.5}>
@@ -650,6 +714,7 @@ const AuditHistory = forwardRef<ProcessRef, ProcessProps>(function AuditHistory(
                     />
                 </Box>
             </Stack>
+            </SnackbarProvider>
         </LocalizationProvider>
     );
 });
