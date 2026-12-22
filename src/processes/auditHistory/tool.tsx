@@ -8,7 +8,16 @@ import Autocomplete from "@mui/material/Autocomplete";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
+import Dialog from "@mui/material/Dialog";
+import DialogActions from "@mui/material/DialogActions";
+import DialogContent from "@mui/material/DialogContent";
+import DialogTitle from "@mui/material/DialogTitle";
 import Stack from "@mui/material/Stack";
+import Table from "@mui/material/Table";
+import TableBody from "@mui/material/TableBody";
+import TableCell from "@mui/material/TableCell";
+import TableHead from "@mui/material/TableHead";
+import TableRow from "@mui/material/TableRow";
 import IconButton from "@mui/material/IconButton";
 import Link from "@mui/material/Link";
 import Checkbox from "@mui/material/Checkbox";
@@ -146,6 +155,114 @@ function CopyableCell(props: { text: string; children: React.ReactNode }) {
                 </IconButton>
             )}
         </Stack>
+    );
+}
+
+/** An old or new value in the detail dialog: wraps instead of cutting, a lookup opens its record. */
+function DetailValue(props: { label: string; entityName: string; recordId: string }) {
+    const { label, entityName, recordId } = props;
+
+    if (!entityName || !recordId) {
+        return <>{label}</>;
+    }
+
+    return (
+        <Link href={getRecordUrl(entityName, recordId)} target="_blank" rel="noopener noreferrer" underline="hover">
+            {label}
+        </Link>
+    );
+}
+
+/**
+ * One audit record on its own, as the out of the box audit detail shows it: who, when and what,
+ * then every field it changed. The rows are the grid rows sharing one audit id.
+ */
+function AuditDetailDialog(props: {
+    rows: AuditRow[];
+    formatDate: (value: Date) => string;
+    attributeLabel: (row: AuditRow) => string;
+    onClose: () => void;
+}) {
+    const { rows, formatDate, attributeLabel, onClose } = props;
+    const event = rows[0];
+
+    return (
+        <Dialog open={!!event} onClose={onClose} maxWidth="md" fullWidth>
+            {event && (
+                <>
+                    <DialogTitle>Audit Detail</DialogTitle>
+                    <DialogContent dividers>
+                        <Table size="small" sx={{ mb: 2, "& td": { border: 0, py: 0.25 } }}>
+                            <TableBody>
+                                {[
+                                    ["Changed Date", formatDate(event.date)],
+                                    [
+                                        "Changed By",
+                                        <DetailValue label={event.user} entityName="systemuser" recordId={event.userId} />
+                                    ],
+                                    ["Event", event.action],
+                                    ["Operation", event.operation],
+                                    [
+                                        "Record",
+                                        <DetailValue
+                                            label={`${event.sourceEntityName} ${event.sourceRecordId}`}
+                                            entityName={event.sourceEntityName}
+                                            recordId={event.sourceRecordId}
+                                        />
+                                    ],
+                                    ...(event.callingUser
+                                        ? [
+                                              [
+                                                  "Calling User",
+                                                  <DetailValue
+                                                      label={event.callingUser}
+                                                      entityName="systemuser"
+                                                      recordId={event.callingUserId}
+                                                  />
+                                              ]
+                                          ]
+                                        : [])
+                                ].map(([label, value]) => (
+                                    <TableRow key={label as string}>
+                                        <TableCell sx={{ width: 140, fontWeight: "bold" }}>{label}</TableCell>
+                                        <TableCell>{value}</TableCell>
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                        </Table>
+                        {event.attribute ? (
+                            <Table size="small" sx={{ "& td": { wordBreak: "break-word", verticalAlign: "top" } }}>
+                                <TableHead>
+                                    <TableRow>
+                                        <TableCell sx={{ fontWeight: "bold" }}>Field Name</TableCell>
+                                        <TableCell sx={{ fontWeight: "bold" }}>Old Value</TableCell>
+                                        <TableCell sx={{ fontWeight: "bold" }}>New Value</TableCell>
+                                    </TableRow>
+                                </TableHead>
+                                <TableBody>
+                                    {rows.map((row) => (
+                                        <TableRow key={row.id}>
+                                            <TableCell sx={{ width: "25%" }}>{attributeLabel(row)}</TableCell>
+                                            <TableCell>
+                                                <DetailValue label={row.oldValue} entityName={row.oldEntity} recordId={row.oldId} />
+                                            </TableCell>
+                                            <TableCell>
+                                                <DetailValue label={row.newValue} entityName={row.newEntity} recordId={row.newId} />
+                                            </TableCell>
+                                        </TableRow>
+                                    ))}
+                                </TableBody>
+                            </Table>
+                        ) : (
+                            <Typography variant="body2">This event changed no field.</Typography>
+                        )}
+                    </DialogContent>
+                    <DialogActions>
+                        <Button onClick={onClose}>Close</Button>
+                    </DialogActions>
+                </>
+            )}
+        </Dialog>
     );
 }
 
@@ -380,6 +497,25 @@ const AuditHistory = forwardRef<ProcessRef, ProcessProps>(function AuditHistory(
         return labels;
     }, [rows, attributeLabel]);
 
+    // dayjs renders a Date in the browser zone, so landing on the D365 wall clock means moving the
+    // instant by both offsets.
+    // shortcut: getTimeZoneOffsetMinutes is the offset now, so rows from before a daylight-saving
+    // change render an hour off. Upgrade to the createdon FormattedValue if that starts to matter.
+    const formatDate = useCallback(
+        (value: Date) =>
+            value &&
+            dayjs(
+                appTimeZone ? new Date(value.getTime() + (appOffset + value.getTimezoneOffset()) * 60000) : value
+            ).format(dateTimeFormat.ShortDateTimeSecondsPattern),
+        [dateTimeFormat, appTimeZone, appOffset]
+    );
+
+    const [detailAuditId, setDetailAuditId] = useState<string | null>(null);
+    const detailRows = useMemo(
+        () => (detailAuditId ? rows.filter((row) => row.auditid === detailAuditId) : []),
+        [rows, detailAuditId]
+    );
+
     const columns = useMemo<GridColDef[]>(
         () =>
             COLUMNS.map((column) => {
@@ -387,18 +523,7 @@ const AuditHistory = forwardRef<ProcessRef, ProcessProps>(function AuditHistory(
                     return {
                         ...column,
                         width: dateTimeFormat.is12hours ? 170 : 150,
-                        // dayjs renders a Date in the browser zone, so landing on the D365 wall
-                        // clock means moving the instant by both offsets.
-                        // shortcut: getTimeZoneOffsetMinutes is the offset now, so rows from before
-                        // a daylight-saving change render an hour off. Upgrade to the createdon
-                        // FormattedValue if that starts to matter.
-                        valueFormatter: (value: Date) =>
-                            value &&
-                            dayjs(
-                                appTimeZone
-                                    ? new Date(value.getTime() + (appOffset + value.getTimezoneOffset()) * 60000)
-                                    : value
-                            ).format(dateTimeFormat.ShortDateTimeSecondsPattern)
+                        valueFormatter: formatDate
                     };
                 }
                 if (column.field === "attribute") {
@@ -406,7 +531,7 @@ const AuditHistory = forwardRef<ProcessRef, ProcessProps>(function AuditHistory(
                 }
                 return column;
             }).map(withCopy),
-        [dateTimeFormat, attributeLabel, appTimeZone, appOffset]
+        [dateTimeFormat, attributeLabel, formatDate]
     );
 
     const sourceIndexes = useMemo(
@@ -698,6 +823,12 @@ const AuditHistory = forwardRef<ProcessRef, ProcessProps>(function AuditHistory(
                         rowHeight={32}
                         columnHeaderHeight={36}
                         disableRowSelectionOnClick
+                        // Links and the copy button act on their own.
+                        onRowClick={(params, event) => {
+                            if (!(event.target as HTMLElement).closest("a, button")) {
+                                setDetailAuditId(params.row.auditid);
+                            }
+                        }}
                         hideFooter
                         unstable_rowSpanning
                         getRowClassName={(params) =>
@@ -705,6 +836,7 @@ const AuditHistory = forwardRef<ProcessRef, ProcessProps>(function AuditHistory(
                         }
                         sx={{
                             [`& .${gridClasses.cell}`]: { display: "flex", alignItems: "flex-start", pt: "6px" },
+                            [`& .${gridClasses.row}`]: { cursor: "pointer" },
                             ...SOURCE_ROWS_SX
                         }}
                         slots={{
@@ -713,6 +845,12 @@ const AuditHistory = forwardRef<ProcessRef, ProcessProps>(function AuditHistory(
                         }}
                     />
                 </Box>
+                <AuditDetailDialog
+                    rows={detailRows}
+                    formatDate={formatDate}
+                    attributeLabel={attributeLabel}
+                    onClose={() => setDetailAuditId(null)}
+                />
             </Stack>
             </SnackbarProvider>
         </LocalizationProvider>

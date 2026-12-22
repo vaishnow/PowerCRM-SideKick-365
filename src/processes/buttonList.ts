@@ -91,4 +91,8 @@ export const defaultToolList: StorageConfiguration[] = ToolPanelButtonList.map((
 //! related records: errors during retreiving (Account - OneToMany)
 //! metadata: actions menu don't close on clickaway
 //! dirty: oldValue issue on complex email fields
-//? formtool: label not displayed in sub form (lookup control)
+//? formtool: label not displayed in sub form (lookup control)//! metadata: ObjectListGrid.tsx renderCell always returns, so DisplayName/Description/Options cells lose the grid's hover title
+//! userSecurity / impersonation / securityExplorer / customApiRunner ParameterInput / pluginTrace list: noWrap names and emails without a title
+//! DropDownButton and SplitDropDownButtonGroup: Popper with disablePortal gets clipped by scrolling panels (updateRecord, customApiRunner, webResourceEditor)
+//? main: show/hide toggle (zIndex 100000) floats over the bottom-right of the webResourceEditor fullscreen dialog
+//? pluginTrace: TraceLogDialog width hardcodes a 450px panel and sits on the Modal root, not the paper

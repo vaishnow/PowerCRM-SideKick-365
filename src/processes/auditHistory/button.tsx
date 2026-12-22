@@ -23,7 +23,7 @@ class AuditHistoryButton extends ToolPanelButton {
                 <Typography>
                     <b>Add</b> keeps a record in view while another one is picked, even from another table: their
                     changes are merged by date, each record tinted its own colour, to follow what triggered what.
-                    Field names switch between logical and display names, and the panel can go full screen.
+                    Field names switch between logical and display names, and the panel can go full screen. Click a row to open that audit entry on its own, as the out of the box audit detail does.
                 </Typography>
                 <Typography>
                     The raw audit columns - <b>change data</b>, attribute mask, operation, transaction id, calling
