@@ -17,7 +17,6 @@ import { useCurrentRecord } from "../../hooks/use/useCurrentRecord";
 import { RetrieveCloudFlows } from "../../hooks/XrmApi/RetrieveCloudFlows";
 import { RetrievePluginSteps } from "../../hooks/XrmApi/RetrievePluginSteps";
 import { RetrieveRecordsByFilter } from "../../hooks/XrmApi/RetrieveRecordsByFilter";
-import { RetrieveSetName } from "../../hooks/XrmApi/RetrieveSetName";
 import { type CloudFlowRow, type PluginStepRow, type ProcessRow } from "../../types/WorkflowExplorer";
 import ButtonLinearProgress from "../ButtonLinearProgress";
 import EntitySelector from "../EntitySelector";
@@ -110,9 +109,8 @@ const WorkflowExplorerPane = React.memo((props: { processId: string }) => {
         "name asc"
     );
     const [pluginSteps, isFetchingPluginSteps, refreshPluginSteps] = RetrievePluginSteps(entityName);
-    const entitySetName = RetrieveSetName(entityName);
     const [cloudFlows, isFetchingCloudFlows, refreshCloudFlows] = RetrieveCloudFlows(
-        entitySetName,
+        entityName,
         cloudFlowsRequested
     );
 
@@ -273,6 +271,7 @@ const WorkflowExplorerPane = React.memo((props: { processId: string }) => {
                         columns={activeTab.columns}
                         getRowId={activeTab.getRowId}
                         loading={activeTab.isFetching}
+                        initialState={{ pagination: { paginationModel: { pageSize: -1 } } }}
                         rowHeight={44}
                         columnHeaderHeight={40}
                         disableRowSelectionOnClick
