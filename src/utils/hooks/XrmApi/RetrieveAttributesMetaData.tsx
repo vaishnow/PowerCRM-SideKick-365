@@ -68,7 +68,8 @@ export function RetrieveAttributesMetaData(entityname: string): [AttributeMetada
                         MaxLength: attribute.MaxLength,
                         Target: attribute.Targets?.at(0),
                         Targets: attribute.Targets ?? [],
-                        Format: attribute.Format
+                        Format: attribute.Format,
+                        DateTimeBehavior: attribute.DateTimeBehavior?.Value
                     }
                 };
                 return t

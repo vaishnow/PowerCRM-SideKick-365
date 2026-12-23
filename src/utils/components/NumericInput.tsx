@@ -1,7 +1,8 @@
 import type { TextFieldProps } from '@mui/material';
 import { TextField } from '@mui/material';
 import AutoNumeric, { type Options } from 'autonumeric';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
+import { formatId } from '../global/common';
 
 export interface HTMLNumericElement
     extends Omit<HTMLInputElement, 'value' | 'name'> {
@@ -16,64 +17,79 @@ export type NumericInputProps = Omit<TextFieldProps, 'onChange'> & {
     numericOptions?: Omit<Options, 'overrideMinMaxLimits'>;
 };
 
+let userSeparators: Promise<Options> | undefined;
+/** The user's own decimal and thousands separators, read once per page. */
+function getUserSeparators() {
+    userSeparators ??= (async () => {
+        const settings = await Xrm.WebApi.online.retrieveRecord(
+            'usersettings',
+            formatId(Xrm.Utility.getGlobalContext().userSettings.userId),
+            '?$select=decimalsymbol,numberseparator'
+        );
+        return {
+            decimalCharacter: settings.decimalsymbol,
+            digitGroupSeparator: settings.numberseparator,
+            // The dot key keeps typing a decimal, otherwise 1.5 would silently become 15.
+            decimalCharacterAlternative: settings.decimalsymbol === '.' ? null : '.'
+        };
+    })();
+    return userSeparators;
+}
+
+const read = (autonumeric: AutoNumeric) => {
+    const raw = autonumeric.getNumericString();
+    return raw ? Number(raw) : null;
+}
+
 function NumericInput(props: NumericInputProps) {
-    const { value, numericOptions, ...inputProps } = props;
+    const { value, onChange, numericOptions, ...inputProps } = props;
 
-    const [initialized, setInitialized] = useState<boolean>(false);
-
-    const [inputValue, setInputValue] = useState<string>('')
-    const inputRef = useRef<HTMLInputElement>()
-    const [autonumeric, setAutonumeric] = useState<AutoNumeric>()
-
-    useEffect(() => {
-        if (!initialized && inputRef.current) {
-            if (numericOptions?.maximumValue && value !== null && value !== undefined && value > Number(numericOptions?.maximumValue)) {
-                setAutonumeric(new AutoNumeric(inputRef.current, numericOptions?.maximumValue, { ...numericOptions, overrideMinMaxLimits: 'invalid' }));
-            }
-            else if (numericOptions?.minimumValue && value !== null && value !== undefined && value < Number(numericOptions?.minimumValue)) {
-                setAutonumeric(new AutoNumeric(inputRef.current, numericOptions?.minimumValue, { ...numericOptions, overrideMinMaxLimits: 'invalid' }));
-            }
-            else {
-                setAutonumeric(new AutoNumeric(inputRef.current, value,  { ...numericOptions, overrideMinMaxLimits: 'invalid' }));
-            }
-            setInitialized(true);
-        }
-    }, [inputRef, numericOptions, value, initialized]);
+    const inputRef = useRef<HTMLInputElement>(null);
+    const autonumeric = useRef<AutoNumeric | null>(null);
+    const syncing = useRef<boolean>(false);
+    const onChangeRef = useRef(onChange);
+    onChangeRef.current = onChange;
 
     useEffect(() => {
-        if (!inputValue) {
-            autonumeric?.clear();
+        const input = inputRef.current!;
+        const an = new AutoNumeric(input, { ...numericOptions, overrideMinMaxLimits: 'invalid' });
+        autonumeric.current = an;
+
+        const handleChange = () => {
+            if (!syncing.current) onChangeRef.current?.(read(an));
         }
-        else {
-            if (numericOptions?.maximumValue && Number(inputValue) > Number(numericOptions?.maximumValue)) {
-                autonumeric?.set(numericOptions?.maximumValue);
-            }
-            else if (numericOptions?.minimumValue && Number(inputValue) < Number(numericOptions?.minimumValue)) {
-                autonumeric?.set(numericOptions?.minimumValue);
-            }
-            else {
-                autonumeric?.set(inputValue);
-            }
+        input.addEventListener('autoNumeric:rawValueModified', handleChange);
+
+        let removed = false;
+        // On failure or an unsupported character, the separators of numericOptions stay.
+        getUserSeparators().then((separators) => { if (!removed) an.update(separators); }).catch(() => { });
+
+        return () => {
+            removed = true;
+            input.removeEventListener('autoNumeric:rawValueModified', handleChange);
+            an.remove();
         }
-    }, [autonumeric, inputValue, numericOptions?.maximumValue, numericOptions?.minimumValue]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     useEffect(() => {
-        setInputValue(value || value === 0 ? "" + value : '');
+        const an = autonumeric.current;
+        // Nothing to set when the value is the echo of the user's own typing.
+        if (!an || read(an) === (value ?? null)) return;
+        syncing.current = true;
+        an.set(value ?? '');
+        syncing.current = false;
     }, [value]);
 
-    function handleChange() {
-        if (!autonumeric) return;
-        setInputValue(autonumeric.getFormatted() ?? '');
-        return props.onChange && props.onChange(autonumeric.getFormatted() ? autonumeric.getNumber() : null);
-    }
+    const isOutOfRange = value !== null && value !== undefined
+        && (value < Number(numericOptions?.minimumValue) || value > Number(numericOptions?.maximumValue));
 
     return (
         <TextField
             {...inputProps}
-            onChange={handleChange}
-            value={inputValue}
             type='text'
             inputRef={inputRef}
+            error={isOutOfRange}
         />
     );
 }

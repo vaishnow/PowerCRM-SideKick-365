@@ -43,6 +43,7 @@ import { RetrieveLookupNavigationProperties } from '../../utils/hooks/XrmApi/Ret
 import { RetrieveSetName } from '../../utils/hooks/XrmApi/RetrieveSetName';
 import { createSvgIcon, type Theme } from '@mui/material';
 import { useUpdateEffect } from '@custom-react-hooks/all';
+import { parseDate, serializeDate } from './dateValue';
 
 
 const DecimalIcon = createSvgIcon(
@@ -58,7 +59,7 @@ export type AttributeProps = {
     value: any,
     reset: boolean,
     remove: boolean,
-    manageDirty: { set: () => void, remove: () => void },
+    manageDirty: { set: () => void, remove: () => void, isDirty?: boolean },
     disabled: boolean,
     attributeToUpdateManager: { setAttributesValue: (key: string, value: any) => void, removeAttributesValue: (key: string) => void }
 }
@@ -79,29 +80,27 @@ export function LookupNode(props: AttributeProps & { theme: Theme, entityname: s
     const isPolymorphic = targets.length > 1;
 
     useUpdateEffect(() => {
-        if (props.valueTarget) setTarget(props.valueTarget);
+        if (props.valueTarget && !props.manageDirty.isDirty) setTarget(props.valueTarget);
     }, [props.valueTarget]);
 
-    // Polymorphic lookups bind on a target-qualified navigation property, not on the logical name.
+    // Custom and polymorphic lookups bind on their navigation property, not on the logical name.
     const navigationProperties = RetrieveLookupNavigationProperties(
-        isPolymorphic ? props.entityname : "",
+        props.entityname,
         props.attribute.LogicalName
     );
     const getBindKey = (forTarget: string) =>
-        ((isPolymorphic ? navigationProperties[forTarget] : null) ?? props.attribute.LogicalName) + "@odata.bind";
+        (navigationProperties[forTarget] ?? props.attribute.LogicalName) + "@odata.bind";
     const bindKey = getBindKey(target);
 
     const pluralName = RetrieveSetName(target);
 
     useEffect(() => {
-        if (!props.disabled) {
-            var val;
-            if (value.length)
-                val = "/" + pluralName + "(" + value.at(0) + ")";
-            else
-                val = null;
-            props.attributeToUpdateManager.setAttributesValue(bindKey, val);
-        }
+        var val;
+        if (value.length)
+            val = "/" + pluralName + "(" + value.at(0) + ")";
+        else
+            val = null;
+        props.attributeToUpdateManager.setAttributesValue(bindKey, val);
     }, [pluralName, value, bindKey]);
 
     const handleTargetChange = (newTarget: string) => {
@@ -109,6 +108,8 @@ export function LookupNode(props: AttributeProps & { theme: Theme, entityname: s
         setValue([]);
         setUpdatingValue([]);
         setTarget(newTarget);
+        // Switching the target alone must not clear the lookup.
+        props.manageDirty.remove();
     }
 
 
@@ -123,6 +124,7 @@ export function LookupNode(props: AttributeProps & { theme: Theme, entityname: s
 
     useEffect(() => {
         setOldValue(props.value ? [props.value] : []);
+        if (props.manageDirty.isDirty) return;
         setValue(props.value ? [props.value] : []);
         setUpdatingValue(props.value ? [props.value] : []);
     }, [props.value])
@@ -131,6 +133,7 @@ export function LookupNode(props: AttributeProps & { theme: Theme, entityname: s
         if (props.reset) {
             setValue(oldValue);
             setUpdatingValue(oldValue);
+            setTarget(props.valueTarget ?? targets.at(0)!);
             props.manageDirty.remove();
         }
     }, [oldValue, props.manageDirty, props.reset]);
@@ -177,8 +180,7 @@ export function StringNode(props: AttributeProps) {
     const [openDialog, setOpenDialog] = useState<boolean>(false)
 
     useEffect(() => {
-        if (!props.disabled)
-            props.attributeToUpdateManager.setAttributesValue(props.attribute.LogicalName, value);
+        props.attributeToUpdateManager.setAttributesValue(props.attribute.LogicalName, value);
     }, [value])
 
     const setDirty = (newValue: string | null) => {
@@ -192,7 +194,7 @@ export function StringNode(props: AttributeProps) {
 
     useEffect(() => {
         setOldValue(props.value ? props.value : null)
-        setValue(props.value ? props.value : null)
+        if (!props.manageDirty.isDirty) setValue(props.value ? props.value : null)
     }, [props.value])
 
     useEffect(() => {
@@ -269,8 +271,7 @@ export function MemoNode(props: AttributeProps) {
     const [openDialog, setOpenDialog] = useState<boolean>(false)
 
     useEffect(() => {
-        if (!props.disabled)
-            props.attributeToUpdateManager.setAttributesValue(props.attribute.LogicalName, value);
+        props.attributeToUpdateManager.setAttributesValue(props.attribute.LogicalName, value);
     }, [value])
 
     const setDirty = (newValue?: string | null) => {
@@ -284,7 +285,7 @@ export function MemoNode(props: AttributeProps) {
 
     useEffect(() => {
         setOldValue(props.value ? props.value : null)
-        setValue(props.value ? props.value : null)
+        if (!props.manageDirty.isDirty) setValue(props.value ? props.value : null)
     }, [props.value])
 
     useEffect(() => {
@@ -359,13 +360,12 @@ export function MemoNode(props: AttributeProps) {
     )
 }
 export function DecimalNode(props: AttributeProps) {
-    const [oldValue, setOldValue] = useState<number | null>(props.value ? Number(props.value) : null)
-    const [value, setValue] = useState<number | null>(props.value ? Number(props.value) : null)
+    const [oldValue, setOldValue] = useState<number | null>(props.value != null ? Number(props.value) : null)
+    const [value, setValue] = useState<number | null>(props.value != null ? Number(props.value) : null)
     const [calculatorOpen, setCalculatorOpen] = useState<boolean>(false)
 
     useEffect(() => {
-        if (!props.disabled)
-            props.attributeToUpdateManager.setAttributesValue(props.attribute.LogicalName, value);
+        props.attributeToUpdateManager.setAttributesValue(props.attribute.LogicalName, value);
     }, [value])
 
     const setDirty = (newValue?: number | null) => {
@@ -378,8 +378,8 @@ export function DecimalNode(props: AttributeProps) {
     }
 
     useEffect(() => {
-        setOldValue(props.value ? Number(props.value) : null)
-        setValue(props.value ? Number(props.value) : null)
+        setOldValue(props.value != null ? Number(props.value) : null)
+        if (!props.manageDirty.isDirty) setValue(props.value != null ? Number(props.value) : null)
     }, [props.value])
 
     useEffect(() => {
@@ -429,7 +429,6 @@ export function DecimalNode(props: AttributeProps) {
                     decimalPlacesRawValue: props.attribute.Parameters.Precision,
                     digitGroupSeparator: ',',
                     modifyValueOnWheel: false,
-                    readOnly: props.disabled,
                     minimumValue: props.attribute.Parameters.MinValue.noExponents(),
                     maximumValue: props.attribute.Parameters.MaxValue.noExponents(),
                     selectOnFocus: false,
@@ -452,13 +451,12 @@ export function DecimalNode(props: AttributeProps) {
     )
 }
 export function DoubleNode(props: AttributeProps) {
-    const [oldValue, setOldValue] = useState<number | null>(props.value ? Number(props.value) : null)
-    const [value, setValue] = useState<number | null>(props.value ? Number(props.value) : null)
+    const [oldValue, setOldValue] = useState<number | null>(props.value != null ? Number(props.value) : null)
+    const [value, setValue] = useState<number | null>(props.value != null ? Number(props.value) : null)
     const [calculatorOpen, setCalculatorOpen] = useState<boolean>(false)
 
     useEffect(() => {
-        if (!props.disabled)
-            props.attributeToUpdateManager.setAttributesValue(props.attribute.LogicalName, value);
+        props.attributeToUpdateManager.setAttributesValue(props.attribute.LogicalName, value);
     }, [value])
 
     const setDirty = (newValue?: number | null) => {
@@ -471,8 +469,8 @@ export function DoubleNode(props: AttributeProps) {
     }
 
     useEffect(() => {
-        setOldValue(props.value ? Number(props.value) : null)
-        setValue(props.value ? Number(props.value) : null)
+        setOldValue(props.value != null ? Number(props.value) : null)
+        if (!props.manageDirty.isDirty) setValue(props.value != null ? Number(props.value) : null)
     }, [props.value])
 
     useEffect(() => {
@@ -521,7 +519,6 @@ export function DoubleNode(props: AttributeProps) {
                     decimalPlacesRawValue: props.attribute.Parameters.Precision,
                     digitGroupSeparator: ',',
                     modifyValueOnWheel: false,
-                    readOnly: props.disabled,
                     minimumValue: props.attribute.Parameters.MinValue.noExponents(),
                     maximumValue: props.attribute.Parameters.MaxValue.noExponents(),
                     selectOnFocus: false,
@@ -544,13 +541,12 @@ export function DoubleNode(props: AttributeProps) {
     )
 }
 export function MoneyNode(props: AttributeProps) {
-    const [oldValue, setOldValue] = useState<number | null>(props.value ? props.value : null)
-    const [value, setValue] = useState<number | null>(props.value ? props.value : null)
+    const [oldValue, setOldValue] = useState<number | null>(props.value ?? null)
+    const [value, setValue] = useState<number | null>(props.value ?? null)
     const [calculatorOpen, setCalculatorOpen] = useState<boolean>(false)
 
     useEffect(() => {
-        if (!props.disabled)
-            props.attributeToUpdateManager.setAttributesValue(props.attribute.LogicalName, value);
+        props.attributeToUpdateManager.setAttributesValue(props.attribute.LogicalName, value);
     }, [value])
 
     const setDirty = (newValue?: number | null) => {
@@ -563,8 +559,8 @@ export function MoneyNode(props: AttributeProps) {
     }
 
     useEffect(() => {
-        setOldValue(props.value ? props.value : null)
-        setValue(props.value ? props.value : null)
+        setOldValue(props.value ?? null)
+        if (!props.manageDirty.isDirty) setValue(props.value ?? null)
     }, [props.value])
 
     useEffect(() => {
@@ -613,7 +609,6 @@ export function MoneyNode(props: AttributeProps) {
                     decimalPlacesRawValue: props.attribute.Parameters.Precision,
                     digitGroupSeparator: ',',
                     modifyValueOnWheel: false,
-                    readOnly: props.disabled,
                     minimumValue: props.attribute.Parameters.MinValue.noExponents(),
                     maximumValue: props.attribute.Parameters.MaxValue.noExponents(),
                     selectOnFocus: false,
@@ -636,13 +631,12 @@ export function MoneyNode(props: AttributeProps) {
     )
 }
 export function IntegerNode(props: AttributeProps) {
-    const [oldValue, setOldValue] = useState<number | null>(props.value ? Number(props.value) : null)
-    const [value, setValue] = useState<number | null>(props.value ? Number(props.value) : null)
+    const [oldValue, setOldValue] = useState<number | null>(props.value != null ? Number(props.value) : null)
+    const [value, setValue] = useState<number | null>(props.value != null ? Number(props.value) : null)
     const [calculatorOpen, setCalculatorOpen] = useState<boolean>(false)
 
     useEffect(() => {
-        if (!props.disabled)
-            props.attributeToUpdateManager.setAttributesValue(props.attribute.LogicalName, value);
+        props.attributeToUpdateManager.setAttributesValue(props.attribute.LogicalName, value);
     }, [value])
 
     const setDirty = (newValue?: number | null) => {
@@ -655,8 +649,8 @@ export function IntegerNode(props: AttributeProps) {
     }
 
     useEffect(() => {
-        setOldValue(props.value ? Number(props.value) : null)
-        setValue(props.value ? Number(props.value) : null)
+        setOldValue(props.value != null ? Number(props.value) : null)
+        if (!props.manageDirty.isDirty) setValue(props.value != null ? Number(props.value) : null)
     }, [props.value])
 
     useEffect(() => {
@@ -704,7 +698,6 @@ export function IntegerNode(props: AttributeProps) {
                     decimalPlacesRawValue: 0,
                     digitGroupSeparator: ',',
                     modifyValueOnWheel: false,
-                    readOnly: props.disabled,
                     minimumValue: props.attribute.Parameters.MinValue.noExponents(),
                     maximumValue: props.attribute.Parameters.MaxValue.noExponents(),
                     selectOnFocus: false,
@@ -727,13 +720,12 @@ export function IntegerNode(props: AttributeProps) {
     )
 }
 export function BigIntNode(props: AttributeProps) {
-    const [oldValue, setOldValue] = useState<number | null>(props.value ? Number(props.value) : null)
-    const [value, setValue] = useState<number | null>(props.value ? Number(props.value) : null)
+    const [oldValue, setOldValue] = useState<number | null>(props.value != null ? Number(props.value) : null)
+    const [value, setValue] = useState<number | null>(props.value != null ? Number(props.value) : null)
     const [calculatorOpen, setCalculatorOpen] = useState<boolean>(false)
 
     useEffect(() => {
-        if (!props.disabled)
-            props.attributeToUpdateManager.setAttributesValue(props.attribute.LogicalName, value);
+        props.attributeToUpdateManager.setAttributesValue(props.attribute.LogicalName, value);
     }, [value])
 
     const setDirty = (newValue?: number | null) => {
@@ -746,8 +738,8 @@ export function BigIntNode(props: AttributeProps) {
     }
 
     useEffect(() => {
-        setOldValue(props.value ? Number(props.value) : null)
-        setValue(props.value ? Number(props.value) : null)
+        setOldValue(props.value != null ? Number(props.value) : null)
+        if (!props.manageDirty.isDirty) setValue(props.value != null ? Number(props.value) : null)
     }, [props.value])
 
     useEffect(() => {
@@ -795,7 +787,6 @@ export function BigIntNode(props: AttributeProps) {
                     decimalPlacesRawValue: 0,
                     digitGroupSeparator: ',',
                     modifyValueOnWheel: false,
-                    readOnly: props.disabled,
                     minimumValue: props.attribute.Parameters.MinValue.noExponents(),
                     maximumValue: props.attribute.Parameters.MaxValue.noExponents(),
                     selectOnFocus: false,
@@ -823,12 +814,11 @@ export function BooleanNode(props: AttributeProps & { entityname: string }) {
     const [open, setOpen] = useState<boolean>(false);
 
     useEffect(() => {
-        if (!props.disabled)
-            props.attributeToUpdateManager.setAttributesValue(props.attribute.LogicalName, value);
+        props.attributeToUpdateManager.setAttributesValue(props.attribute.LogicalName, value);
     }, [value])
 
     const setDirty = (checked: boolean | null) => {
-        if (oldValue !== checked) {
+        if ((oldValue ?? null) !== checked) {
             props.manageDirty.set();
         }
         else {
@@ -838,7 +828,7 @@ export function BooleanNode(props: AttributeProps & { entityname: string }) {
 
     useEffect(() => {
         setOldValue(props.value);
-        setValue(props.value);
+        if (!props.manageDirty.isDirty) setValue(props.value);
     }, [props.value]);
 
     useEffect(() => {
@@ -901,21 +891,12 @@ export function BooleanNode(props: AttributeProps & { entityname: string }) {
     )
 }
 export function DateTimeNode(props: AttributeProps) {
-    const [oldValue, setOldValue] = useState<Dayjs | null>(props.value ? dayjs(props.value) : null);
-    const [value, setValue] = useState<Dayjs | null>(props.value ? dayjs(props.value) : null);
+    const { Format: format, DateTimeBehavior: behavior } = props.attribute.Parameters;
+    const [oldValue, setOldValue] = useState<Dayjs | null>(parseDate(props.value, behavior));
+    const [value, setValue] = useState<Dayjs | null>(parseDate(props.value, behavior));
 
     useEffect(() => {
-        if (!props.disabled) {
-            if (!value || !value.isValid()) {
-                props.attributeToUpdateManager.setAttributesValue(props.attribute.LogicalName, null);
-            }
-            else if (props.attribute.Parameters.Format === MSDateFormat.DateOnly) {
-                props.attributeToUpdateManager.setAttributesValue(props.attribute.LogicalName, value.format("YYYY-MM-DD") ?? null);
-            }
-            else {
-                props.attributeToUpdateManager.setAttributesValue(props.attribute.LogicalName, value.toISOString() ?? null);
-            }
-        }
+        props.attributeToUpdateManager.setAttributesValue(props.attribute.LogicalName, serializeDate(value, format, behavior));
     }, [value]);
 
     const setDirty = (date: Dayjs | null) => {
@@ -930,8 +911,8 @@ export function DateTimeNode(props: AttributeProps) {
     const dateTimeFormat = useMemo(() => getCurrentDynamics365DateTimeFormat(), []);
 
     useEffect(() => {
-        setOldValue(props.value ? dayjs(props.value) : null);
-        setValue(props.value ? dayjs(props.value) : null);
+        setOldValue(parseDate(props.value, behavior));
+        if (!props.manageDirty.isDirty) setValue(parseDate(props.value, behavior));
     }, [props.value]);
 
     useEffect(() => {
@@ -1017,8 +998,7 @@ export function PicklistNode(props: AttributeProps & { nullable?: boolean, entit
     const [open, setOpen] = useState<boolean>(false);
 
     useEffect(() => {
-        if (!props.disabled)
-            props.attributeToUpdateManager.setAttributesValue(props.attribute.LogicalName, value !== -1 ? value : null);
+        props.attributeToUpdateManager.setAttributesValue(props.attribute.LogicalName, value !== -1 ? value : null);
     }, [value])
 
     const setDirty = (newOption: typeof value) => {
@@ -1032,7 +1012,7 @@ export function PicklistNode(props: AttributeProps & { nullable?: boolean, entit
 
     useEffect(() => {
         setOldValue(props.value ?? -1)
-        setValue(props.value ?? -1)
+        if (!props.manageDirty.isDirty) setValue(props.value ?? -1)
     }, [props.value])
 
     useEffect(() => {
@@ -1093,8 +1073,7 @@ export function GroupedPicklistNode(props: AttributeProps & { nullable?: boolean
     const [open, setOpen] = useState<boolean>(false);
 
     useEffect(() => {
-        if (!props.disabled)
-            props.attributeToUpdateManager.setAttributesValue(props.attribute.LogicalName, value !== -1 ? value : null);
+        props.attributeToUpdateManager.setAttributesValue(props.attribute.LogicalName, value !== -1 ? value : null);
     }, [value])
 
     const setDirty = (newOption: typeof value) => {
@@ -1108,7 +1087,7 @@ export function GroupedPicklistNode(props: AttributeProps & { nullable?: boolean
 
     useEffect(() => {
         setOldValue(props.value ?? -1)
-        setValue(props.value ?? -1)
+        if (!props.manageDirty.isDirty) setValue(props.value ?? -1)
     }, [props.value])
 
     useEffect(() => {
@@ -1187,8 +1166,7 @@ export function MultiplePicklistNode(props: AttributeProps & { entityname: strin
     const [open, setOpen] = useState<boolean>(false);
 
     useEffect(() => {
-        if (!props.disabled)
-            props.attributeToUpdateManager.setAttributesValue(props.attribute.LogicalName, value.join(","));
+        props.attributeToUpdateManager.setAttributesValue(props.attribute.LogicalName, value.join(",") || null);
     }, [value])
 
     const setDirty = (newOption: typeof value) => {
@@ -1202,7 +1180,7 @@ export function MultiplePicklistNode(props: AttributeProps & { entityname: strin
 
     useEffect(() => {
         setOldValue(defaultValues)
-        setValue(defaultValues)
+        if (!props.manageDirty.isDirty) setValue(defaultValues)
     }, [defaultValues])
 
     useEffect(() => {

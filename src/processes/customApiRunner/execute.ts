@@ -59,6 +59,14 @@ export function executeMessage(
         );
     }
 
+    const invalid = parameters.filter(({ uniqueName }) => {
+        const value = values[uniqueName];
+        return typeof value === "number" && !Number.isFinite(value);
+    });
+    if (invalid.length) {
+        return rejectFromThrown(new Error(`Invalid value for ${invalid.map((p) => p.uniqueName).join(", ")}.`));
+    }
+
     // The bound record is already in the URL, so it must not be repeated in the payload.
     const payloadParameters = parameters.filter(
         (parameter) =>

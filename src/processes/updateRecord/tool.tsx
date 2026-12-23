@@ -1,3 +1,4 @@
+import BackspaceIcon from "@mui/icons-material/Backspace";
 import DeleteIcon from "@mui/icons-material/Delete";
 import RestoreIcon from "@mui/icons-material/Restore";
 import RocketLaunchIcon from "@mui/icons-material/RocketLaunch";
@@ -27,6 +28,7 @@ import React, {
     useCallback,
     useEffect,
     useMemo,
+    useRef,
     useState,
     type Dispatch,
     type SetStateAction
@@ -43,10 +45,10 @@ import { debugLog, formatId, type StringKeys } from "../../utils/global/common";
 import { useSpDevTools } from "../../utils/global/spContext";
 import { useDictionnary } from "../../utils/hooks/use/useDictionnary";
 import { useFormContextDocument } from "../../utils/hooks/use/useFormContextDocument";
-import { useXrmUpdated } from "../../utils/hooks/use/useXrmUpdated";
 import { RetrieveAttributes } from "../../utils/hooks/XrmApi/RetrieveAttributes";
 import { RetrieveAttributesMetaData } from "../../utils/hooks/XrmApi/RetrieveAttributesMetaData";
 import { RetrieveSetName } from "../../utils/hooks/XrmApi/RetrieveSetName";
+import type { FormContext } from "../../utils/types/FormContext";
 import { getReadableMSType, MSDateFormat, MSType, type AttributeMetadata } from "../../utils/types/requestsType";
 import {
     BigIntNode,
@@ -105,6 +107,16 @@ const UpdateRecordContainer = forwardRef<ProcessRef, ProcessProps>(function Upda
 
 type AvailableModes = "update" | "create";
 
+/** Reads Xrm.Page first: formContext can still be the one of the form the user just left. */
+function getOpenRecord(formContext: FormContext) {
+    const entity = Xrm.Page?.data?.entity ?? formContext?.data?.entity;
+    return {
+        isForm: !!entity,
+        entityName: entity ? entity.getEntityName() : Xrm.Utility.getPageContext()?.input?.entityName,
+        recordId: formatId(entity?.getId()?.toLowerCase() ?? "")
+    };
+}
+
 const UpdateRecord = forwardRef<ProcessRef, ProcessProps>(function UpdateRecord(
     _props: ProcessProps,
     _ref
@@ -113,7 +125,6 @@ const UpdateRecord = forwardRef<ProcessRef, ProcessProps>(function UpdateRecord(
     const { enqueueSnackbar } = useSnackbar();
     const openConfirmDialog = useConfirm();
     const { formContext } = useFormContextDocument();
-    const { xrmUpdated } = useXrmUpdated();
 
     const [entityName, _setEntityname] = useState<string>(Xrm.Utility.getPageContext()?.input?.entityName);
     const [recordsIds, setRecordsIds] = useState<string[]>(
@@ -145,82 +156,126 @@ const UpdateRecord = forwardRef<ProcessRef, ProcessProps>(function UpdateRecord(
         _setEntityname(entityname);
     };
 
+    // Once the user picks a record by hand, the tool stops following the open form until "Reset Record".
+    const pickedByHand = useRef(false);
+    const pickEntityname = useCallback((entityname: string) => {
+        pickedByHand.current = true;
+        setEntityname(entityname);
+    }, []);
+    const pickRecordsIds = useCallback((ids: SetStateAction<string[]>) => {
+        pickedByHand.current = true;
+        setRecordsIds(ids);
+    }, []);
+
     const setCurrentRecord = useCallback(() => {
-        const entityName = formContext
-            ? formContext.data?.entity?.getEntityName()
-            : Xrm.Utility.getPageContext()?.input?.entityName;
-        const recordid = formatId(formContext?.data?.entity?.getId()?.toLowerCase() ?? "");
+        pickedByHand.current = false;
+        const { entityName, recordId } = getOpenRecord(formContext);
         if (!entityName) return;
         setEntityname(entityName);
-        setTimeout(() => {
-            setRecordsIds(recordid ? [recordid] : []);
-        }, 100);
-    }, [formContext]);
-
-    useUpdateEffect(() => {
         toggleResetAttributes();
-    }, [recordsIds]);
+        setTimeout(() => {
+            setRecordsIds(recordId ? [recordId] : []);
+        }, 100);
+    }, [formContext, toggleResetAttributes]);
 
     useUpdateEffect(() => {
         setAttributes({});
         toggleResetEntity();
     }, [entityName]);
 
-    useUpdateEffect(() => {
-        if (entityName) return;
-        setCurrentRecord();
-    }, [xrmUpdated]);
-
+    const openRecord = getOpenRecord(formContext);
     useEffect(() => {
-        const currentEntityName = Xrm.Utility.getPageContext()?.input?.entityName;
-        if (!entityName) {
-            _setEntityname(currentEntityName);
-        }
-        if (formContext && entityName === currentEntityName && recordsIds.length === 0) {
-            setRecordsIds([formContext.data?.entity?.getId()?.toLowerCase()]);
-        }
+        // Coming back to the record already shown must not drop what was typed.
+        const isShown = openRecord.entityName === entityName && openRecord.recordId === (recordsIds[0] ?? "");
+        if (openRecord.isForm ? !pickedByHand.current && !isShown : !entityName) setCurrentRecord();
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [formContext]);
+    }, [openRecord.isForm, openRecord.entityName, openRecord.recordId]);
 
-    const launchUpdate = useCallback(() => {
+    const hasInvalidValue = useCallback(() => {
+        const invalid = attributesValueKeys.filter((key) => {
+            const value = attributesValues[key];
+            return typeof value === "number" && !Number.isFinite(value);
+        });
+        if (invalid.length === 0) return false;
+        enqueueSnackbar(`Nothing was sent. Invalid value for: ${invalid.join(", ")}.`, { variant: "error" });
+        return true;
+    }, [attributesValueKeys, attributesValues, enqueueSnackbar]);
+
+    const launchUpdate = useCallback(async () => {
         debugLog("Launch Update for", entityName, recordsIds, "with", attributesValues);
 
-        if (recordsIds.length === 0 || attributesValueKeys.length === 0) return;
+        if (recordsIds.length === 0) return;
+        if (attributesValueKeys.length === 0) {
+            enqueueSnackbar("No column was changed, nothing to update.", { variant: "info" });
+            return;
+        }
+        if (hasInvalidValue()) return;
 
-        Xrm.Utility.showProgressIndicator(`Updating ${recordsIds.length} ${entityName}`);
+        const emptied = attributesValueKeys.filter((key) => attributesValues[key] === null);
+        if (recordsIds.length > 1 || emptied.length > 0) {
+            const written = attributesValueKeys.filter((key) => !emptied.includes(key));
+            const names = (keys: string[]) => keys.map((key) => key.replace("@odata.bind", "")).join(", ");
+            const { confirmed } = await openConfirmDialog({
+                title: `Update ${recordsIds.length} ${entityName}?`,
+                description: [
+                    written.length > 0 && `Columns written: ${names(written)}.`,
+                    emptied.length > 0 && `Columns emptied: ${names(emptied)}.`
+                ]
+                    .filter(Boolean)
+                    .join(" "),
+                confirmationText: "Update",
+                cancellationText: "Cancel"
+            });
+            if (!confirmed) return;
+        }
 
-        recordsIds.forEach((recordid) => {
-            writeUpdate(entityName, setName, recordid, attributesValues, writeSettings).then(
-                function success(_result) {
-                    Xrm.Utility.closeProgressIndicator();
-                    enqueueSnackbar(entityName + " " + recordid + " updated.", { variant: "success" });
-                },
-                function (error) {
-                    Xrm.Utility.closeProgressIndicator();
-                    enqueueSnackbar("Updating " + entityName + " " + recordid + " has encountered an error.", {
-                        variant: "detailsFile",
-                        detailsVariant: "error",
-                        persist: true,
-                        allowDownload: true,
-                        detailsNode: (
-                            <Typography gutterBottom variant="caption" style={{ color: "#000", display: "block" }}>
-                                {`(0x${error.errorCode.toString(16)}) ${error.message}`}
-                            </Typography>
-                        ),
-                        downloadButtonLabel: "Download log file",
-                        fileContent: error.raw,
-                        fileName: "ErrorDetails.txt"
-                    });
+        const failures: { id: string; error: any }[] = [];
+        for (const [index, recordid] of recordsIds.entries()) {
+            Xrm.Utility.showProgressIndicator(`Updating ${entityName} ${index + 1} of ${recordsIds.length}`);
+            try {
+                await writeUpdate(entityName, setName, recordid, attributesValues, writeSettings);
+            } catch (error: any) {
+                failures.push({ id: recordid, error });
+                console.error(error.message);
+            }
+        }
+        Xrm.Utility.closeProgressIndicator();
 
-                    console.error(error.message);
-                }
-            );
+        const updatedCount = recordsIds.length - failures.length;
+        if (updatedCount > 0) {
+            enqueueSnackbar(`${updatedCount} ${entityName} updated.`, { variant: "success" });
+        }
+        if (failures.length === 0) return;
+
+        enqueueSnackbar(`Updating ${failures.length} ${entityName} has encountered an error.`, {
+            variant: "detailsFile",
+            detailsVariant: "error",
+            persist: true,
+            allowDownload: true,
+            detailsNode: (
+                <div style={{ maxHeight: "30vh", overflowY: "auto" }}>
+                    {failures.map(({ id, error }) => (
+                        <Typography key={id} gutterBottom variant="caption" style={{ color: "#000", display: "block" }}>
+                            {`${id}: (0x${error.errorCode?.toString(16)}) ${error.message}`}
+                        </Typography>
+                    ))}
+                </div>
+            ),
+            downloadButtonLabel: "Download log file",
+            fileContent: JSON.stringify(
+                failures.map(({ id, error }) => ({ id, message: error.message, raw: error.raw }))
+            ),
+            fileName: "ErrorDetails.txt"
         });
+        // Only the failed records stay selected, so launching again retries them alone.
+        setRecordsIds(failures.map(({ id }) => id));
     }, [
-        attributesValueKeys.length,
+        attributesValueKeys,
         attributesValues,
         enqueueSnackbar,
         entityName,
+        hasInvalidValue,
+        openConfirmDialog,
         recordsIds,
         setName,
         writeSettings
@@ -229,13 +284,14 @@ const UpdateRecord = forwardRef<ProcessRef, ProcessProps>(function UpdateRecord(
     const launchCreate = useCallback(() => {
         debugLog("Launch Create for", entityName, "with", attributesValues);
 
-        if (attributesValueKeys.length === 0) return;
+        if (attributesValueKeys.length === 0 || hasInvalidValue()) return;
 
         Xrm.Utility.showProgressIndicator("Creating " + entityName);
         writeCreate(entityName, setName, attributesValues, writeSettings).then(
             function success(result) {
                 Xrm.Utility.closeProgressIndicator();
                 setRecordsIds([result.id]);
+                toggleResetAttributes();
                 enqueueSnackbar(entityName + " " + result.id + " created.", { variant: "success" });
             },
             function (error) {
@@ -258,7 +314,16 @@ const UpdateRecord = forwardRef<ProcessRef, ProcessProps>(function UpdateRecord(
                 console.error(error.message);
             }
         );
-    }, [attributesValueKeys.length, attributesValues, enqueueSnackbar, entityName, setName, writeSettings]);
+    }, [
+        attributesValueKeys.length,
+        attributesValues,
+        enqueueSnackbar,
+        entityName,
+        hasInvalidValue,
+        setName,
+        toggleResetAttributes,
+        writeSettings
+    ]);
 
     const launchDelete = useCallback(async () => {
         debugLog("Launch Delete for", entityName, recordsIds);
@@ -309,8 +374,8 @@ const UpdateRecord = forwardRef<ProcessRef, ProcessProps>(function UpdateRecord(
     return (
         <Stack spacing={0.5} width="-webkit-fill-available" padding="10px" height="calc(100% - 10px)">
             <NavTopBar
-                setEntityname={setEntityname}
-                setRecordsIds={setRecordsIds}
+                setEntityname={pickEntityname}
+                setRecordsIds={pickRecordsIds}
                 setCurrentRecord={setCurrentRecord}
                 launchUpdate={launchUpdate}
                 launchCreate={launchCreate}
@@ -455,32 +520,35 @@ function AttributesList(props: AttributesListProps) {
                     bgcolor: "white"
                 }
             }}>
-                {!fetchingValues
-                    ? selectedAttribute?.map((metadata) => {
-                        const attributeName =
-                            metadata.MStype !== MSType.Lookup
-                                ? metadata.LogicalName
-                                : "_" + metadata.LogicalName + "_value";
-                        return (
-                            <AttributeNode
-                                key={attributeName}
-                                disabled={
-                                    props.mode !== "create" ? !metadata.IsValidForUpdate : !metadata.IsValidForCreate
-                                }
-                                attribute={metadata}
-                                entityname={props.entityname}
-                                value={attributesRetrieved[attributeName]}
-                                valueTarget={
-                                    attributesRetrieved[attributeName + "@Microsoft.Dynamics.CRM.lookuplogicalname"]
-                                }
-                                filter={filter}
-                                resetAttributes={props.resetAttributes}
-                                attributeToUpdateManager={props.attributeToUpdateManager}
-                                unselectAttribute={handleUnselectAttribute}
-                            />
-                        );
-                    })
-                    : [...Array(16)].map((_value, index) => (
+                {selectedAttribute?.map((metadata) => {
+                    const attributeName =
+                        metadata.MStype !== MSType.Lookup
+                            ? metadata.LogicalName
+                            : "_" + metadata.LogicalName + "_value";
+                    return (
+                        <AttributeNode
+                            // A reset remounts the rows, which drops what was typed.
+                            key={attributeName + props.resetAttributes}
+                            disabled={
+                                props.mode !== "create" ? !metadata.IsValidForUpdate : !metadata.IsValidForCreate
+                            }
+                            attribute={metadata}
+                            entityname={props.entityname}
+                            value={attributesRetrieved[attributeName]}
+                            valueTarget={
+                                attributesRetrieved[attributeName + "@Microsoft.Dynamics.CRM.lookuplogicalname"]
+                            }
+                            filter={filter}
+                            hidden={fetchingValues}
+                            sendUntouched={props.mode === "create" && !fetchingValues}
+                            canSetEmpty={props.recordsIds?.length > 1}
+                            attributeToUpdateManager={props.attributeToUpdateManager}
+                            unselectAttribute={handleUnselectAttribute}
+                        />
+                    );
+                })}
+                {fetchingValues &&
+                    [...Array(16)].map((_value, index) => (
                         <Skeleton
                             key={`waitingupdaterecordskeleton${index}`}
                             variant="rounded"
@@ -503,7 +571,10 @@ type AttributeNodeProps = {
     valueTarget?: string;
     disabled: boolean;
     filter: string;
-    resetAttributes: boolean;
+    /** Rows stay mounted while the values load, so what was typed is kept. */
+    hidden: boolean;
+    sendUntouched: boolean;
+    canSetEmpty: boolean;
     attributeToUpdateManager: {
         setAttributesValue: (key: string, value: any) => void;
         removeAttributesValue: (key: string) => void;
@@ -519,6 +590,32 @@ const AttributeNode = React.memo((props: AttributeNodeProps) => {
     const { value: toReset, setTrue: setToReset, setFalse: resetToReset } = useBoolean(false);
     const { value: toRemove, setTrue: setToRemove, setFalse: resetToRemove } = useBoolean(false);
     const [isVisible, setIsVisible] = useState<boolean>(true);
+
+    // The input only reports its value here: the row decides whether the column is sent.
+    const [reported, setReported] = useState<{ key: string; value: any } | null>(null);
+    const inputManager = useMemo(
+        () => ({
+            setAttributesValue: (key: string, value: any) => setReported({ key, value }),
+            removeAttributesValue: () => setReported(null)
+        }),
+        []
+    );
+    const { setAttributesValue, removeAttributesValue } = props.attributeToUpdateManager;
+    const isSent = !props.disabled && (props.sendUntouched || isDirty);
+    useEffect(() => {
+        if (!isSent || !reported) return;
+        // An untouched two-option reports undefined, which JSON leaves out: only a dirty one is sent as null.
+        setAttributesValue(reported.key, isDirty ? reported.value ?? null : reported.value);
+        return () => removeAttributesValue(reported.key);
+    }, [isSent, isDirty, reported, setAttributesValue, removeAttributesValue]);
+
+    // State and status cannot be empty, and a row without an input reports nothing.
+    const isEmptiable =
+        props.canSetEmpty &&
+        !props.disabled &&
+        reported !== null &&
+        props.attribute.MStype !== MSType.State &&
+        props.attribute.MStype !== MSType.Status;
 
     const tooltipText = useMemo(() => {
         return attributeMetadataTooltipGenerator(props.attribute);
@@ -562,10 +659,6 @@ const AttributeNode = React.memo((props: AttributeNodeProps) => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [props.unselectAttribute, toRemove, resetToRemove]);
 
-    useUpdateEffect(() => {
-        setToReset();
-    }, [props.resetAttributes]);
-
     return (
         <Stack
             borderRadius={theme.shape.borderRadius + "px"}
@@ -575,7 +668,7 @@ const AttributeNode = React.memo((props: AttributeNodeProps) => {
             spacing="2px"
             className={className}
             style={{
-                display: isVisibleStyle,
+                display: props.hidden ? "none" : isVisibleStyle,
                 backgroundColor: backgroundColorStyle
             }}>
             <NoMaxWidthTooltip enterDelay={500} title={tooltipText} arrow placement="left" disableFocusListener>
@@ -602,12 +695,17 @@ const AttributeNode = React.memo((props: AttributeNodeProps) => {
                 entityname={props.entityname}
                 value={props.value}
                 valueTarget={props.valueTarget}
-                manageDirty={{ set: manageDirty.setTrue, remove: manageDirty.setFalse }}
+                manageDirty={{ set: manageDirty.setTrue, remove: manageDirty.setFalse, isDirty }}
                 reset={toReset}
                 remove={toRemove}
                 disabled={props.disabled}
-                attributeToUpdateManager={{ ...props.attributeToUpdateManager }}
+                attributeToUpdateManager={inputManager}
             />
+            {isEmptiable && !isDirty && (
+                <IconButton title="Set to empty" onClick={setTrue} sx={{ padding: "6px" }} tabIndex={-1}>
+                    <BackspaceIcon fontSize="large" />
+                </IconButton>
+            )}
             {isDirty ? (
                 <IconButton title="Restore to initial value" onClick={setToReset} sx={{ padding: "6px" }} tabIndex={-1}>
                     <RestoreIcon fontSize="large" />
