@@ -27,8 +27,8 @@ import {
     Transition
 } from "../../utils/components/MetadataBrowser/StyledDataGrid";
 import { ProcessButton, type ProcessProps, type ProcessRef } from "../../utils/global/.processClass";
-import { useCurrentFormContext } from "../../utils/hooks/use/useCurrentFormContext";
 import { useCurrentRecord } from "../../utils/hooks/use/useCurrentRecord";
+import { useFormContextDocument } from "../../utils/hooks/use/useFormContextDocument";
 import { type ComponentLayer, RetrieveComponentLayers } from "../../utils/hooks/XrmApi/RetrieveComponentLayers";
 import { RetrieveAttributesMetaData } from "../../utils/hooks/XrmApi/RetrieveAttributesMetaData";
 import { RetrieveEntities } from "../../utils/hooks/XrmApi/RetrieveEntities";
@@ -112,7 +112,7 @@ const COLUMNS: GridColDef<GridRow>[] = [
 
 const SolutionLayers = forwardRef<ProcessRef, ProcessProps>(function SolutionLayers(props: ProcessProps, ref) {
     const { entityName: currentEntityName } = useCurrentRecord();
-    const formContext = useCurrentFormContext();
+    const { formContext, d365MainAndIframeUpdated } = useFormContextDocument();
 
     const [componentType, setComponentType] = useState<ComponentType>("Entity");
     const [entityName, setEntityName] = useState<string>(currentEntityName ?? "");
@@ -166,7 +166,8 @@ const SolutionLayers = forwardRef<ProcessRef, ProcessProps>(function SolutionLay
             case "WebResource":
                 return webResourceId;
         }
-    }, [componentType, entities, entityName, attributeId, formContext, webResourceId]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [componentType, entities, entityName, attributeId, formContext, d365MainAndIframeUpdated, webResourceId]);
 
     const isAnyIdValid = GUID_REGEX.test(anyId.trim());
     const [layers, isFetching, error] = RetrieveComponentLayers(
@@ -267,6 +268,7 @@ const SolutionLayers = forwardRef<ProcessRef, ProcessProps>(function SolutionLay
                     columns={COLUMNS}
                     getRowId={(row) => row.msdyn_componentlayerid}
                     loading={isFetching}
+                    initialState={{ pagination: { paginationModel: { pageSize: -1 } } }}
                     rowHeight={32}
                     columnHeaderHeight={36}
                     hideFooter
@@ -319,7 +321,10 @@ function layerLabel(layer: ComponentLayer) {
 function LayerDialog(props: { layers: ComponentLayer[]; initialLayer: ComponentLayer; onClose: () => void }) {
     const { layers, initialLayer, onClose } = props;
 
-    const initialIndex = layers.indexOf(initialLayer);
+    // By id: the grid hands out copies of its rows.
+    const initialIndex = layers.findIndex(
+        (layer) => layer.msdyn_componentlayerid === initialLayer.msdyn_componentlayerid
+    );
     const [view, setView] = useState<"compare" | "raw">("compare");
     // Layers are top first: the one below is the next in the list.
     const [leftId, setLeftId] = useState<string>(
