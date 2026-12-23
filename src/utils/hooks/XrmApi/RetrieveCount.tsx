@@ -11,12 +11,16 @@ export function RetrieveCount(entityname: string): number {
     useEffect(() => {
         debugLog("RetrieveCount");
         if (!_entityname || !idAttribute) return;
+        let stale = false;
         async function fetchData() {
             const result = await Xrm.WebApi.retrieveMultipleRecords(_entityname, `?fetchXml=<fetch aggregate="true"> <entity name="${_entityname}"> <attribute name="${idAttribute}" alias="count" aggregate="count" distinct="true" /> </entity> </fetch>`);
+            if (stale) return;
             setData(result?.entities?.at(0)?.count ?? -1);
         }
         setData(0);
-        fetchData();
+        // the aggregate fails above 50,000 rows: -1 means unknown
+        fetchData().catch(() => { if (!stale) setData(-1); });
+        return () => { stale = true; };
 
     }, [_entityname, idAttribute]);
 
