@@ -10,6 +10,7 @@ import entitiesList from "./entitiesList/button";
 import fetchXmlBuilder from "./fetchXmlBuilder/button";
 import environmentGuard from "./environmentGuard/button";
 import formFlags from "./formFlags/button";
+import formEventInspector from "./formEventInspector/button";
 import formToolsV2 from "./formToolsv2/button";
 import impersonation from "./impersonation/button";
 import metadataBrowser from "./metadataBrowser/button";
@@ -46,6 +47,7 @@ export const ToolPanelButtonList: ToolPanelButton[] = [
     new navigation(),
     new commandDebugger(),
     new formFlags(),
+    new formEventInspector(),
     new workflowExplorer(),
     new customApiRunner(),
     new fetchXmlBuilder(),
