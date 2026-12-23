@@ -1,4 +1,5 @@
 import type { GridSortModel } from '@mui/x-data-grid'
+import { useSnackbar } from 'notistack'
 import { useState, useEffect, useMemo } from 'react'
 import { debugLog } from '../../global/common'
 import { RetrievePrimaryIdAttribute } from './RetrievePrimaryIdAttribute'
@@ -14,6 +15,7 @@ export function RetrieveAllRecordsByPage(entityname: string, select: string[], p
 
     const [data, setData] = useState<any[]>([])
     const [isFetching, setFetching] = useState<boolean>(false)
+    const { enqueueSnackbar } = useSnackbar()
 
     const primaryNameLogicalName = RetrievePrimaryNameAttribute(entityname)
     const idAttribute = RetrievePrimaryIdAttribute(entityname)
@@ -41,7 +43,12 @@ export function RetrieveAllRecordsByPage(entityname: string, select: string[], p
 
     useEffect(() => {
 
-        if (!_entityname || !_select || _select.length === 0) return;
+        if (!_entityname || !_select || _select.length === 0) {
+            setFetching(false)
+            return;
+        }
+
+        let stale = false;
 
         async function fetchData() {
             debugLog("RetrieveAllRecordsByPage");
@@ -56,14 +63,17 @@ export function RetrieveAllRecordsByPage(entityname: string, select: string[], p
 
             const result = await Xrm.WebApi.online.retrieveMultipleRecords(_entityname, options, _pageSize);
 
+            if (stale) return;
             setData(result.entities)
-            setFetching(false)
         }
         setData([])
         setFetching(true)
-        fetchData();
+        fetchData()
+            .catch((e) => { if (!stale) enqueueSnackbar(`RetrieveAllRecordsByPage failed: ${e?.message ?? e}`, { variant: 'error', preventDuplicate: true }); })
+            .finally(() => { if (!stale) setFetching(false); });
 
-    }, [_select, _page, _pageSize, _filter, _extraFilter, _orderBy, _entityname]);
+        return () => { stale = true; };
+    }, [_select, _page, _pageSize, _filter, _extraFilter, _orderBy, _entityname, enqueueSnackbar]);
 
     useEffect(() => {
         setData([])

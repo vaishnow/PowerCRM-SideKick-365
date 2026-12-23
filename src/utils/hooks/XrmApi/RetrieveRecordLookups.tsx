@@ -38,6 +38,7 @@ export function RetrieveRecordLookups(
             return;
         }
 
+        let stale = false;
         async function fetchData() {
             const response = await fetch(
                 `${Xrm.Utility.getGlobalContext().getClientUrl()}/api/data/v9.0/${_entitysetname}(${_recordid})`,
@@ -53,14 +54,11 @@ export function RetrieveRecordLookups(
                 }
             );
 
-            if (!response.ok) {
-                // Only costs the shortcut menu, so the tool stays usable without it.
-                setData([]);
-                setIsFetching(false);
-                return;
-            }
+            // Only costs the shortcut menu, so the tool stays usable without it.
+            if (!response.ok) return;
 
             const record = await response.json();
+            if (stale) return;
 
             setData(
                 Object.keys(record)
@@ -82,11 +80,17 @@ export function RetrieveRecordLookups(
                     .filter((lookup): lookup is RecordLookup => !!lookup)
                     .sort((a, b) => a.attribute.localeCompare(b.attribute))
             );
-            setIsFetching(false);
         }
 
         setIsFetching(true);
-        fetchData();
+        fetchData()
+            .catch(() => {})
+            .finally(() => {
+                if (!stale) setIsFetching(false);
+            });
+        return () => {
+            stale = true;
+        };
     }, [_entitysetname, _recordid]);
 
     return [data, isFetching];
