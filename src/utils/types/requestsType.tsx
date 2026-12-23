@@ -142,7 +142,8 @@ export type AttributeMetadata = {
         MaxLength: number,
         Target: string,
         Targets: string[],
-        Format: string
+        Format: string,
+        DateTimeBehavior?: string
     }
 }
 
