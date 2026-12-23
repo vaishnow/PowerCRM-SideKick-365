@@ -225,7 +225,8 @@ function AttributeEditor(props: { node: Element; editor: NodeAttributeEditor; on
         case "entity":
             return <EntityPicker label={editor.name} value={value} onChange={set} />;
         case "attribute":
-            return <AttributePicker label={editor.name} value={value} scopeEntity={getScopeEntityName(node)} onChange={set} />;
+            // "to" is a column of the parent table, every other one belongs to the node's own.
+            return <AttributePicker label={editor.name} value={value} scopeEntity={getScopeEntityName(editor.name === "to" ? node.parentElement! : node)} onChange={set} />;
         default:
             return (
                 <TextField

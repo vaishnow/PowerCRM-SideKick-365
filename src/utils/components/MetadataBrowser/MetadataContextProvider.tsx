@@ -108,7 +108,8 @@ function MetadataContextProvider(props: MetadataContextProviderProps & PropsWith
         const results = await response.json();
 
         setIsFetchingComponentMetadata(false);
-        return results.value;
+        // An unknown table has no value: undefined would count as not loaded and be requested again forever.
+        return results.value ?? [];
 
     }, []);
 
