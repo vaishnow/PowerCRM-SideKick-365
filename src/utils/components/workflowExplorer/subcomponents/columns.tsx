@@ -58,14 +58,14 @@ function cloudFlowDetailFields(row: CloudFlowRow): DetailField[] {
 
 function pluginStepDetailFields(row: PluginStepRow): DetailField[] {
     return [
-        ["Message", formatted(row, "sdkmessageid")],
+        ["Message", formatted(row, "_sdkmessageid_value")],
         ["Stage", formatted(row, "stage")],
         ["Mode", formatted(row, "mode")],
         ["Rank", String(row.rank)],
         ["State", formatted(row, "statecode")],
         ["Status", formatted(row, "statuscode")],
-        ["Handler", formatted(row, "eventhandler")],
-        ["Impersonating User", formatted(row, "impersonatinguserid") || "-"],
+        ["Handler", formatted(row, "_eventhandler_value")],
+        ["Impersonating User", formatted(row, "_impersonatinguserid_value") || "-"],
         ["Filtering Attributes", row.filteringattributes || "-"],
         ["Customizable", formatBoolean(row.iscustomizable?.Value)],
         ["Id", row.sdkmessageprocessingstepid]

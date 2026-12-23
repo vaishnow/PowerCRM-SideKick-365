@@ -31,7 +31,7 @@ export interface ProcessRow
 
 export interface PluginStepRow
     extends Formatted<
-        "stage" | "mode" | "statecode" | "statuscode" | "sdkmessageid" | "eventhandler" | "impersonatinguserid"
+        "stage" | "mode" | "statecode" | "statuscode" | "_sdkmessageid_value" | "_eventhandler_value" | "_impersonatinguserid_value"
     > {
     sdkmessageprocessingstepid: string;
     name: string;
@@ -50,8 +50,8 @@ export interface PluginStepRow
 /** Message values found in a cloud flow's Dataverse trigger. */
 export const enum CloudFlowMessage {
     Create = 1,
-    Update = 2,
-    Delete = 3
+    Delete = 2,
+    Update = 3
 }
 
 export type CloudFlowTrigger = {

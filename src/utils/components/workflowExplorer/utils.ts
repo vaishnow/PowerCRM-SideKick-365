@@ -42,7 +42,11 @@ export function isPluginStepEnabled(statecode: number) {
 export const CLOUD_FLOW_MESSAGE_LABEL: { [message: number]: string } = {
     [CloudFlowMessage.Create]: "Create",
     [CloudFlowMessage.Update]: "Update",
-    [CloudFlowMessage.Delete]: "Delete"
+    [CloudFlowMessage.Delete]: "Delete",
+    4: "Create or Update",
+    5: "Create or Delete",
+    6: "Update or Delete",
+    7: "Create, Update or Delete"
 };
 
 export function getCloudFlowMakerUrl(workflowid: string) {
@@ -59,12 +63,12 @@ export function getClassicDesignerUrl(category: number, workflowid: string) {
 }
 
 /**
- * Extracts the Dataverse triggers of a cloud flow that target entitySetName.
+ * Extracts the Dataverse triggers of a cloud flow that target entityName.
  * Cloud flows store primaryentity 'none', so the entity link only exists inside
  * the flow definition. Match is best-effort by nature.
  */
-export function parseCloudFlowTriggers(clientdata: string | null, entitySetName: string): CloudFlowTrigger[] {
-    if (!clientdata || !entitySetName) return [];
+export function parseCloudFlowTriggers(clientdata: string | null, entityName: string): CloudFlowTrigger[] {
+    if (!clientdata || !entityName) return [];
 
     let clientDefinition: any;
     try {
@@ -81,7 +85,7 @@ export function parseCloudFlowTriggers(clientdata: string | null, entitySetName:
 
     return Object.values<any>(triggers)
         .map((trigger) => readSubscriptionRequest(trigger?.inputs?.parameters))
-        .filter((trigger): trigger is CloudFlowTrigger => trigger?.entityname === entitySetName);
+        .filter((trigger): trigger is CloudFlowTrigger => trigger?.entityname === entityName);
 }
 
 /** Reads the Dataverse subscription parameters, flattened or nested. */
