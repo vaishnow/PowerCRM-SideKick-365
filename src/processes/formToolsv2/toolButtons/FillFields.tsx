@@ -169,6 +169,34 @@ function FillFields(props: IToolButtonStandard) {
                 }
             },
             {
+                label: "Fill Recommended fields",
+                action: (attribute: Xrm.Attributes.Attribute) => {
+                    const metadata = attributeMetadata.find(
+                        (meta) => meta.LogicalName === attribute.getName()
+                    );
+                    if (!metadata) return;
+                    if (!metadata.IsValidForUpdate) return;
+
+                    if (
+                        attribute.getRequiredLevel() === "recommended" &&
+                        !attribute.getValue()
+                    ) {
+                        getRandomValue(formContext, attribute, metadata).then(
+                            (randomValue) => {
+                                if (randomValue !== undefined) {
+                                    attribute.setValue(randomValue);
+                                    debugLog(
+                                        "Filled Field:",
+                                        attribute.getName(),
+                                        randomValue
+                                    );
+                                }
+                            }
+                        );
+                    }
+                }
+            },
+            {
                 label: "Fill BPF fields",
                 action: (attribute: Xrm.Attributes.Attribute) => {
                     const metadata = attributeMetadata.find(

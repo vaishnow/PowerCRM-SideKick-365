@@ -68,6 +68,7 @@ This tool provide functionnalities used on records form. Each button are reversi
 5. Fill fields with randomized data: `Allow to generate random data using different methods`
    * Enable Fill on Click: `Allow to set random data in clicked fields. Can be deactivated.`
    * Fill Mandatory fields: `Set random data in all mandatory fields on the form.`
+   * Fill Recommended fields: `Set random data in all business recommended fields on the form.`
    * Fill BPF fields: `Set random data in all fields on the Business Process Flow.`
    * Fill All fields: `Set random data in all fields on the form.`
    * Clear all fields: `Set empty in all fields on the form.`
