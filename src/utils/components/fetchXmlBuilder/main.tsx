@@ -115,7 +115,7 @@ function FetchXmlBuilderPane() {
 
             let queryToRun = xml;
             if (!hasTop(runDocument)) {
-                setPaging(runDocument, page, PAGE_SIZE);
+                setPaging(runDocument, page, getPageSize(runDocument, PAGE_SIZE));
                 queryToRun = serializeDoc(runDocument);
                 setXml(queryToRun);
             }
