@@ -1,15 +1,22 @@
 import { useState, useEffect } from 'react'
+import { useSnackbar } from 'notistack'
 import { debugLog } from '../../global/common';
+import { rejectFromResponse } from '../../global/dataverseRequest';
 
 export function RetrieveObjectTypeCodeByName(entityname: string): [number | undefined, boolean] {
 
+    const { enqueueSnackbar } = useSnackbar();
     const [data, setData] = useState<number>();
     const [isFetching, setIsFetching] = useState<boolean>(false);
 
     useEffect(() => {
         debugLog("RetrieveObjectTypeCodeByName");
-        if (!entityname) return;
+        if (!entityname) {
+            setIsFetching(false);
+            return;
+        }
 
+        let stale = false;
         async function fetchData() {
             const response = await fetch(
                 Xrm.Utility.getGlobalContext().getClientUrl() +
@@ -24,16 +31,20 @@ export function RetrieveObjectTypeCodeByName(entityname: string): [number | unde
                 }
             });
 
+            if (!response.ok) await rejectFromResponse(response);
             const results = await response.json();
+            if (stale) return;
 
             setData(results.ObjectTypeCode);
-            setIsFetching(false);
         }
         setIsFetching(true);
         setData(undefined);
-        fetchData();
+        fetchData()
+            .catch((e) => { if (!stale) enqueueSnackbar(`RetrieveObjectTypeCodeByName failed: ${e?.message ?? e}`, { variant: "error", preventDuplicate: true }); })
+            .finally(() => { if (!stale) setIsFetching(false); });
+        return () => { stale = true; };
 
-    }, [entityname]);
+    }, [entityname, enqueueSnackbar]);
 
     return [data, isFetching];
 }

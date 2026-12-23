@@ -1,9 +1,11 @@
 import { useState, useEffect } from 'react'
+import { useSnackbar } from 'notistack'
 import { debugLog } from '../../global/common';
 import type { SolutionItem } from '../../types/SolutionItem';
 
 export function RetrieveSolutions(): [SolutionItem[], boolean] {
 
+    const { enqueueSnackbar } = useSnackbar();
     const [data, setData] = useState<SolutionItem[]>([]);
     const [isFetching, setIsFetching] = useState<boolean>(false);
 
@@ -18,12 +20,13 @@ export function RetrieveSolutions(): [SolutionItem[], boolean] {
                     uniqueName: r["uniquename"],
                 }
             }));
-            setIsFetching(false);
         }
         setIsFetching(true);
         setData([]);
-        fetchData();
-    }, []);
+        fetchData()
+            .catch((e) => enqueueSnackbar(`RetrieveSolutions failed: ${e?.message ?? e}`, { variant: "error", preventDuplicate: true }))
+            .finally(() => setIsFetching(false));
+    }, [enqueueSnackbar]);
 
     return [data, isFetching];
 }

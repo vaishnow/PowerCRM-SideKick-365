@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
+import { useSnackbar } from 'notistack'
 import { debugLog } from '../../global/common';
+import { rejectFromResponse } from '../../global/dataverseRequest';
 
 /**
  * Navigation property name to use in "<navproperty>@odata.bind", per target entity.
@@ -8,6 +10,7 @@ import { debugLog } from '../../global/common';
  */
 export function RetrieveLookupNavigationProperties(entityname: string, attributename: string) {
 
+    const { enqueueSnackbar } = useSnackbar();
     const [data, setData] = useState<{ [target: string]: string }>({});
 
     useEffect(() => {
@@ -16,6 +19,7 @@ export function RetrieveLookupNavigationProperties(entityname: string, attribute
             setData({});
             return;
         }
+        let stale = false;
         async function fetchData() {
             const response = await fetch(
                 Xrm.Utility.getGlobalContext().getClientUrl() +
@@ -30,15 +34,19 @@ export function RetrieveLookupNavigationProperties(entityname: string, attribute
                 }
             });
 
+            if (!response.ok) await rejectFromResponse(response);
             const results = await response.json();
+            if (stale) return;
             setData(Object.fromEntries(
                 results.value?.map((r: any) => [r.ReferencedEntity, r.ReferencingEntityNavigationPropertyName]) ?? []
             ));
         }
         setData({});
-        fetchData();
+        fetchData()
+            .catch((e) => { if (!stale) enqueueSnackbar(`RetrieveLookupNavigationProperties failed: ${e?.message ?? e}`, { variant: "error", preventDuplicate: true }); });
+        return () => { stale = true; };
 
-    }, [entityname, attributename]);
+    }, [entityname, attributename, enqueueSnackbar]);
 
     return data;
 }

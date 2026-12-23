@@ -1,8 +1,10 @@
 import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useSnackbar } from 'notistack'
 import { debugLog } from '../../global/common';
 
 export function RetrieveFirstRecordInterval(entityname: string, attributesList: string[], filter: string, orderby?: string): [any | undefined, boolean, () => void] {
 
+    const { enqueueSnackbar } = useSnackbar();
     const [data, setData] = useState<any>();
     const [isFetching, setFetching] = useState<boolean>(false);
     const [launchFlag, setLaunchFlag] = useState(false);
@@ -18,8 +20,12 @@ export function RetrieveFirstRecordInterval(entityname: string, attributesList: 
 
     useEffect(() => {
 
-        if (!_entityname) return;
+        if (!_entityname) {
+            setFetching(false);
+            return;
+        }
 
+        let stale = false;
         async function fetchData() {
             debugLog("RetrieveFirstRecordInterval");
 
@@ -29,15 +35,18 @@ export function RetrieveFirstRecordInterval(entityname: string, attributesList: 
             options += (orderby ? (options ? '&' : '') + '$orderby=' + orderby : '');
 
             const result = await Xrm.WebApi.online.retrieveMultipleRecords(_entityname, '?' + options, 1);
+            if (stale) return;
 
             setData(result.entities[0]);
-            setFetching(false);
         }
         setData(undefined);
         setFetching(true);
-        fetchData();
+        fetchData()
+            .catch((e) => { if (!stale) enqueueSnackbar(`RetrieveFirstRecordInterval failed: ${e?.message ?? e}`, { variant: "error", preventDuplicate: true }); })
+            .finally(() => { if (!stale) setFetching(false); });
+        return () => { stale = true; };
 
-    }, [_entityname, _filter, attributes, launchFlag, orderby]);
+    }, [_entityname, _filter, attributes, launchFlag, orderby, enqueueSnackbar]);
 
     useEffect(() => {
         setData(undefined);

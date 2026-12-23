@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
+import { useSnackbar } from 'notistack'
 
 import { getTypeFromClrParser, type InvokableMessage, type InvokableParameter } from '../../../processes/customApiRunner/types';
 import { debugLog } from '../../global/common';
 
 export function RetrieveInvokableParameters(message: InvokableMessage | null): [InvokableParameter[], boolean] {
 
+    const { enqueueSnackbar } = useSnackbar();
     const [data, setData] = useState<InvokableParameter[]>([]);
     const [isFetching, setIsFetching] = useState<boolean>(false);
 
@@ -52,19 +54,23 @@ export function RetrieveInvokableParameters(message: InvokableMessage | null): [
             }));
         }
 
+        let stale = false;
         async function fetchData() {
             if (!message) return;
             const parameters = message.source === "customapi"
                 ? await fetchCustomApiParameters(message.id)
                 : await fetchSdkMessageParameters(message.id);
+            if (stale) return;
             setData(parameters);
-            setIsFetching(false);
         }
         setIsFetching(true);
         setData([]);
-        fetchData();
+        fetchData()
+            .catch((e) => { if (!stale) enqueueSnackbar(`RetrieveInvokableParameters failed: ${e?.message ?? e}`, { variant: "error", preventDuplicate: true }); })
+            .finally(() => { if (!stale) setIsFetching(false); });
+        return () => { stale = true; };
 
-    }, [message]);
+    }, [message, enqueueSnackbar]);
 
     return [data, isFetching];
 }

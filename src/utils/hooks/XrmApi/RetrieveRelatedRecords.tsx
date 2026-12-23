@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react'
+import { useSnackbar } from 'notistack'
 import { GetPrimaryIdAttribute } from '../../global/common';
 import { RetrievePrimaryIdAttribute } from './RetrievePrimaryIdAttribute';
 import type { LookupValue } from '../../types/LookupValue';
@@ -7,6 +8,7 @@ import { useDictionnary } from '../use/useDictionnary';
 
 export function RetrieveRelatedRecords(entityName: string, recordId: string | undefined, relatedRecords: RelatedRecordRequest[]): [{ [relationshipName: string]: LookupValue[] | null }, boolean] {
 
+    const { enqueueSnackbar } = useSnackbar();
     const [data, setData] = useState<{ [relationshipName: string]: LookupValue[] | null }>({});
     const [isFetching, setIsFetching] = useState<boolean>(false);
 
@@ -17,15 +19,19 @@ export function RetrieveRelatedRecords(entityName: string, recordId: string | un
     const [init, setInit] = useState(false);
 
     useEffect(() => {
+        let stale = false;
         setInit(false);
         setRelatedRecordPrimaryAttributes({});
         Promise.all(relatedRecords.map(async r => {
             const primaryIdAttribute = await GetPrimaryIdAttribute(r.entityName);
+            if (stale) return;
             setRelatedRecordPrimaryAttributesItem(r.navigationPropertyName, { primaryId: primaryIdAttribute });
         })).then(() => {
-            setInit(true);
-        });
-    }, [relatedRecords, setRelatedRecordPrimaryAttributes, setRelatedRecordPrimaryAttributesItem]);
+            if (!stale) setInit(true);
+        })
+            .catch((e) => { if (!stale) enqueueSnackbar(`RetrieveRelatedRecords failed: ${e?.message ?? e}`, { key: "RetrieveRelatedRecords", variant: "error", preventDuplicate: true }); });
+        return () => { stale = true; };
+    }, [relatedRecords, setRelatedRecordPrimaryAttributes, setRelatedRecordPrimaryAttributesItem, enqueueSnackbar]);
 
     const primaryIdReferencedEntity = RetrievePrimaryIdAttribute(_referencedEntityName);
 
@@ -36,6 +42,7 @@ export function RetrieveRelatedRecords(entityName: string, recordId: string | un
             setIsFetching(false);
             return;
         }
+        let stale = false;
         async function fetchData() {
 
             if (!_referencedEntityName || !_referencedRecordid || !primaryIdReferencedEntity || !init) return;
@@ -44,6 +51,7 @@ export function RetrieveRelatedRecords(entityName: string, recordId: string | un
                 const expand = Object.entries(relatedRecordPrimaryAttributes).map(([key, value]) => `${key}($select=${value.primaryId})`);
 
                 const results = await Xrm.WebApi.online.retrieveRecord(_referencedEntityName, _referencedRecordid, "?$select=" + primaryIdReferencedEntity + "&$expand=" + expand);
+                if (stale) return;
 
                 const computedResult: { [relationshipName: string]: LookupValue[] | null } = {};
 
@@ -74,17 +82,19 @@ export function RetrieveRelatedRecords(entityName: string, recordId: string | un
                 setData(computedResult);
             }
             finally {
-                setIsFetching(false);
+                if (!stale) setIsFetching(false);
             }
 
         }
 
         setIsFetching(true);
         setData({});
-        fetchData();
+        fetchData()
+            .catch((e) => { if (!stale) enqueueSnackbar(`RetrieveRelatedRecords failed: ${e?.message ?? e}`, { key: "RetrieveRelatedRecords", variant: "error", preventDuplicate: true }); });
+        return () => { stale = true; };
 
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [_referencedRecordid, primaryIdReferencedEntity, init]);
+    }, [_referencedRecordid, primaryIdReferencedEntity, init, enqueueSnackbar]);
 
     return [data, isFetching];
 }

@@ -18,6 +18,7 @@ export function RetrieveUserPrivileges(systemuserid: string | null): [UserPrivil
     useEffect(() => {
         debugLog("RetrieveUserPrivileges");
 
+        let stale = false;
         async function fetchData() {
             if (!systemuserid) {
                 setFetching(false);
@@ -36,12 +37,14 @@ export function RetrieveUserPrivileges(systemuserid: string | null): [UserPrivil
 
             if (!response.ok) {
                 const failure = await response.json().catch(() => null);
+                if (stale) return;
                 setError(failure?.error?.message ?? `RetrieveUserPrivileges failed (${response.status}).`);
                 setFetching(false);
                 return;
             }
 
             const results = await response.json();
+            if (stale) return;
 
             const highestByPrivilege = new Map<string, UserPrivilege>();
             (results.RolePrivileges as any[])?.forEach((rolePrivilege: any) => {
@@ -61,6 +64,7 @@ export function RetrieveUserPrivileges(systemuserid: string | null): [UserPrivil
             // RetrieveUserPrivileges does not always populate PrivilegeName, so fill the gaps from the privilege table.
             if (privileges.some((privilege) => !privilege.name)) {
                 const names = await Xrm.WebApi.online.retrieveMultipleRecords("privilege", "?$select=privilegeid,name");
+                if (stale) return;
                 const nameById = new Map<string, string>(
                     names.entities.map((privilege: any) => [privilege["privilegeid"], privilege["name"]])
                 );
@@ -70,13 +74,15 @@ export function RetrieveUserPrivileges(systemuserid: string | null): [UserPrivil
             }
 
             setData(privileges.sort((a, b) => a.name.localeCompare(b.name)));
-            setFetching(false);
         }
 
         setData([]);
         setError(null);
         setFetching(true);
-        fetchData();
+        fetchData()
+            .catch((e) => { if (!stale) setError(`RetrieveUserPrivileges failed: ${e?.message ?? e}`); })
+            .finally(() => { if (!stale) setFetching(false); });
+        return () => { stale = true; };
 
     }, [systemuserid]);
 

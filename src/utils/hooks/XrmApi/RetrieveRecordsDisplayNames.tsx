@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react'
+import { useSnackbar } from 'notistack'
 import { debugLog } from '../../global/common';
 import { RetrievePrimaryIdAttribute } from './RetrievePrimaryIdAttribute';
 import { RetrievePrimaryNameAttribute } from './RetrievePrimaryNameAttribute';
@@ -9,6 +10,7 @@ export type RecordsDisplayNamesResponse = {
 }
 export function RetrieveRecordsDisplayNames(entityname: string, recordsid: string[]) : [RecordsDisplayNamesResponse[], boolean] {
 
+    const { enqueueSnackbar } = useSnackbar();
     const [data, setData] = useState<RecordsDisplayNamesResponse[]>([])
     const [fetching, setFetching] = useState<boolean>(false)
     
@@ -25,6 +27,7 @@ export function RetrieveRecordsDisplayNames(entityname: string, recordsid: strin
 
     useEffect(() => {
         debugLog("RetrieveRecordsDisplayNames");
+        let stale = false;
         async function fetchData() {
             if (!_entityname || !_recordsid || _recordsid === '' || !primaryAttribute) {
                 setData([])
@@ -32,6 +35,7 @@ export function RetrieveRecordsDisplayNames(entityname: string, recordsid: strin
                 return;
             }
             const result = await Xrm.WebApi.online.retrieveMultipleRecords(_entityname, `?$select=${primaryAttribute}&$filter=${_recordsid}`);
+            if (stale) return;
             
             const dataProcessed: RecordsDisplayNamesResponse[] = []
             for (let i = 0; i < result?.entities?.length; i++) {
@@ -39,12 +43,14 @@ export function RetrieveRecordsDisplayNames(entityname: string, recordsid: strin
                 dataProcessed.push({ id: record[idAttribute], displayName: record[primaryAttribute] })
             }
             setData(dataProcessed)
-            setFetching(false)
         }
         setFetching(true)
         fetchData()
+            .catch((e) => { if (!stale) enqueueSnackbar(`RetrieveRecordsDisplayNames failed: ${e?.message ?? e}`, { variant: "error", preventDuplicate: true }); })
+            .finally(() => { if (!stale) setFetching(false); });
+        return () => { stale = true; };
 
-    }, [primaryAttribute, _recordsid, idAttribute, _entityname]);
+    }, [primaryAttribute, _recordsid, idAttribute, _entityname, enqueueSnackbar]);
 
     return [data, fetching]
 }

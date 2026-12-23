@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useSnackbar } from 'notistack'
 
 import { ApiBindingType, type InvokableMessage } from '../../../processes/customApiRunner/types';
 import { debugLog } from '../../global/common';
@@ -9,6 +10,7 @@ import { debugLog } from '../../global/common';
  */
 export function RetrieveInvokableMessages(): [InvokableMessage[], boolean] {
 
+    const { enqueueSnackbar } = useSnackbar();
     const [data, setData] = useState<InvokableMessage[]>([]);
     const [isFetching, setIsFetching] = useState<boolean>(false);
 
@@ -46,13 +48,14 @@ export function RetrieveInvokableMessages(): [InvokableMessage[], boolean] {
                 }));
 
             setData([...apis, ...messages]);
-            setIsFetching(false);
         }
         setIsFetching(true);
         setData([]);
-        fetchData();
+        fetchData()
+            .catch((e) => enqueueSnackbar(`RetrieveInvokableMessages failed: ${e?.message ?? e}`, { variant: "error", preventDuplicate: true }))
+            .finally(() => setIsFetching(false));
 
-    }, []);
+    }, [enqueueSnackbar]);
 
     return [data, isFetching];
 }

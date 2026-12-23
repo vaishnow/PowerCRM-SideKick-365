@@ -1,10 +1,12 @@
 import { useState, useEffect } from 'react'
+import { useSnackbar } from 'notistack'
 import { debugLog } from '../../global/common';
 import type { SecurityRole } from '../../types/SecurityRole';
 
 
 export function RetrieveSecurityRole(): [SecurityRole[], boolean] {
 
+    const { enqueueSnackbar } = useSnackbar();
     const [data, setData] = useState<SecurityRole[]>([]);
     const [isFetching, setFetching] = useState<boolean>(false)
 
@@ -23,13 +25,14 @@ export function RetrieveSecurityRole(): [SecurityRole[], boolean] {
                 }
 
             }));
-            setFetching(false);
         }
         setData([])
         setFetching(true)
-        fetchData();
+        fetchData()
+            .catch((e) => enqueueSnackbar(`RetrieveSecurityRole failed: ${e?.message ?? e}`, { variant: "error", preventDuplicate: true }))
+            .finally(() => setFetching(false));
 
-    }, []);
+    }, [enqueueSnackbar]);
 
     return [data, isFetching];
 }

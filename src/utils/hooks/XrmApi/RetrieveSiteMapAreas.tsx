@@ -56,9 +56,11 @@ export function RetrieveSiteMapAreas(appModuleIdUnique: string | null): [SiteMap
     useEffect(() => {
         debugLog("RetrieveSiteMapAreas");
 
+        let stale = false;
         async function fetchData() {
             try {
                 const sitemapXml = await retrieveSiteMapXml(appModuleIdUnique);
+                if (stale) return;
 
                 if (!sitemapXml) {
                     setData([]);
@@ -97,6 +99,7 @@ export function RetrieveSiteMapAreas(appModuleIdUnique: string | null): [SiteMap
                 setData(areas.filter(area => area.id));
             }
             catch (error) {
+                if (stale) return;
                 debugError("RetrieveSiteMapAreas", error);
                 setData([]);
             }
@@ -107,6 +110,7 @@ export function RetrieveSiteMapAreas(appModuleIdUnique: string | null): [SiteMap
         setData([]);
         setFetching(true);
         fetchData();
+        return () => { stale = true; };
 
     }, [appModuleIdUnique]);
 

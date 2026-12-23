@@ -1,13 +1,16 @@
 import { useState, useEffect } from 'react'
+import { useSnackbar } from 'notistack'
 import { debugLog } from '../../global/common';
 
 export function RetrieveRecordsByPrimaryAttributeOrGuid(entityname: string, input: string | null, top: number = 50) {
 
+    const { enqueueSnackbar } = useSnackbar();
     const [data, setData] = useState<{ entities: any[] }>({ entities: [] });
     const filter = input;
 
     useEffect(() => {
         debugLog("RetrieveRecordsByPrimaryAttributeOrGuid");
+        let stale = false;
         async function fetchData() {
             if (entityname && filter) {
                 const primaryNameLogicalName = (await Xrm.Utility.getEntityMetadata(entityname)).PrimaryNameAttribute;
@@ -30,15 +33,18 @@ export function RetrieveRecordsByPrimaryAttributeOrGuid(entityname: string, inpu
                         encodeURIComponent(filter).replace(/'/g, "''") +
                         "')&$top=" + top
                     );
+                if (stale) return;
                 setData(result);
             } else {
                 setData({ entities: [] })
             }
         }
         setData({ entities: [] })
-        fetchData();
+        fetchData()
+            .catch((e) => { if (!stale) enqueueSnackbar(`RetrieveRecordsByPrimaryAttributeOrGuid failed: ${e?.message ?? e}`, { variant: "error", preventDuplicate: true }); });
+        return () => { stale = true; };
 
-    }, [filter]);
+    }, [entityname, filter, enqueueSnackbar]);
 
     return data;
 }

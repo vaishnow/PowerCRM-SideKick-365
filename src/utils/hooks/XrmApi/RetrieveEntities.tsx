@@ -1,9 +1,12 @@
 import { useState, useEffect } from 'react'
+import { useSnackbar } from 'notistack'
 import { debugLog } from '../../global/common';
+import { rejectFromResponse } from '../../global/dataverseRequest';
 import type { Entity } from '../../types/requestsType';
 
 export function RetrieveEntities() : [Entity[], boolean] {
 
+    const { enqueueSnackbar } = useSnackbar();
     const [data, setData] = useState<Entity[]>([]);
     const [isFetching, setIsFetching] = useState<boolean>(false);
     
@@ -22,6 +25,7 @@ export function RetrieveEntities() : [Entity[], boolean] {
                 }
             });
 
+            if (!response.ok) await rejectFromResponse(response);
             const results = await response.json();
 
             results.value.sort((a: any, b: any) => a["DisplayName"]?.["UserLocalizedLabel"]?.Label?.localeCompare(b["DisplayName"]?.["UserLocalizedLabel"]?.Label));
@@ -29,14 +33,15 @@ export function RetrieveEntities() : [Entity[], boolean] {
                 return { logicalname: entity["LogicalName"], name: entity["DisplayName"]?.["UserLocalizedLabel"]?.Label || entity["SchemaName"], entityid: entity["MetadataId"] };
             });
 
-            setIsFetching(false);
             setData(entities);
         }
         setData([])
         setIsFetching(true);
-        fetchData();
+        fetchData()
+            .catch((e) => enqueueSnackbar(`RetrieveEntities failed: ${e?.message ?? e}`, { variant: "error", preventDuplicate: true }))
+            .finally(() => setIsFetching(false));
 
-    }, []);
+    }, [enqueueSnackbar]);
 
     return [data, isFetching];
 }
