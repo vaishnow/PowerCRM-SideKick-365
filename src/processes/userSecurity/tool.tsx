@@ -155,7 +155,7 @@ const UserSecurity = forwardRef<ProcessRef, ProcessProps>(function UserSecurity(
                     src={userSecurity?.record?.entityimage_url}
                     fullname={userSecurity?.user?.fullname}
                     size={48}
-                    loading={isUserFetching || !userSecurity?.user?.teamsRoles}
+                    loading={isUserFetching}
                     circularProgressRatio={1.15}
                 />
                 <Stack minWidth={0}>
@@ -253,6 +253,7 @@ const UserSecurity = forwardRef<ProcessRef, ProcessProps>(function UserSecurity(
                             columns={PRIVILEGE_COLUMNS}
                             getRowId={(row) => row.privilegeId}
                             loading={isPrivilegesFetching}
+                            initialState={{ pagination: { paginationModel: { pageSize: -1 } } }}
                             rowHeight={32}
                             columnHeaderHeight={36}
                             disableRowSelectionOnClick
