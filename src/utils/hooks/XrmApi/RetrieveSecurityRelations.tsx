@@ -114,6 +114,7 @@ export function RetrieveSecurityRelations(
     useEffect(() => {
         debugLog("RetrieveSecurityRelations");
 
+        let stale = false;
         async function fetchData() {
             if (!node) {
                 setFetching(false);
@@ -121,9 +122,12 @@ export function RetrieveSecurityRelations(
             }
 
             try {
-                setData(await retrieveSections(node, allBusinessUnits));
+                const sections = await retrieveSections(node, allBusinessUnits);
+                if (stale) return;
+                setData(sections);
             }
             catch (error: any) {
+                if (stale) return;
                 debugError("RetrieveSecurityRelations", error);
                 setError(error?.message ?? "Failed to retrieve security relations.");
             }
@@ -135,6 +139,7 @@ export function RetrieveSecurityRelations(
         setError(null);
         setFetching(!!node);
         fetchData();
+        return () => { stale = true; };
 
     }, [node?.kind, node?.id, node?.uniqueId, allBusinessUnits]);
 

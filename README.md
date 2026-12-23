@@ -72,7 +72,7 @@ This tool provide functionnalities used on records form. Each button are reversi
    * Fill All fields: `Set random data in all fields on the form.`
    * Clear all fields: `Set empty in all fields on the form.`
    * Restore original values: `Allow you to rollback the fields data to the state at the form loading`
-7. Clone the current record: `Open a dialog with a record duplicating the data of the current record. The open record is not saved at this state`
+7. Clone the current record: `Open a new tab with a record duplicating the data of the current record. The open record is not saved at this state`
 8. Blur data: `Blur fields and grids data. This button can be used on Homepage grids.`
 
 <img height="250px" width="10px">

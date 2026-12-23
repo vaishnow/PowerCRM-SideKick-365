@@ -31,8 +31,9 @@ export function buildFileTree(filespath: ScriptNodeContent[]): CodeEditorDirecto
         }
 
         const nextFolder = splitPath[0];
-        if (!root.dirs.find(d => d.name === nextFolder)) {
-            const newDir: CodeEditorDirectory = {
+        let nextDir = root.dirs.find(d => d.name === nextFolder);
+        if (!nextDir) {
+            nextDir = {
                 id: root.path + '/' + nextFolder + ':' + (root.depth + 1),
                 name: nextFolder,
                 path: root.path + '/' + nextFolder,
@@ -43,9 +44,9 @@ export function buildFileTree(filespath: ScriptNodeContent[]): CodeEditorDirecto
                 dirs: [],
                 files: [],
             };
-            root.dirs.push(newDir);
-            searchAndCreateDirectory(newDir, splitPath.slice(1), fileToCreate);
+            root.dirs.push(nextDir);
         }
+        searchAndCreateDirectory(nextDir, splitPath.slice(1), fileToCreate);
     }
 
     let rootDir: CodeEditorDirectory = {

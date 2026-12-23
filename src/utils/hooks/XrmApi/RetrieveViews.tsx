@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { useSnackbar } from 'notistack'
 import { debugLog } from '../../global/common';
 
 export type ViewRetrieved = {
@@ -46,20 +47,25 @@ export interface Layout {
 
 export function RetrieveViews(entityname: string) {
 
+    const { enqueueSnackbar } = useSnackbar();
     const [data, setData] = useState<ViewRetrieved[]>([]);
     const _entityname = entityname;
 
     useEffect(() => {
         debugLog("RetrieveViews");     
         if (!_entityname) return;
+        let stale = false;
         async function fetchData() {
             const result = await Xrm.WebApi.online.retrieveMultipleRecords("savedquery", "?$select=isdefault,fetchxml,layoutjson,name&$filter=returnedtypecode eq '" + _entityname + "'&$orderby=name asc");
+            if (stale) return;
             setData(result?.entities);
         }
         setData([])
-        fetchData();
+        fetchData()
+            .catch((e) => { if (!stale) enqueueSnackbar(`RetrieveViews failed: ${e?.message ?? e}`, { variant: "error", preventDuplicate: true }); });
+        return () => { stale = true; };
 
-    }, [_entityname]);
+    }, [_entityname, enqueueSnackbar]);
 
     return data;
 }

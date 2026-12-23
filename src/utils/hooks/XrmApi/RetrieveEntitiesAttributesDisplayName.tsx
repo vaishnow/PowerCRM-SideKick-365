@@ -22,6 +22,7 @@ export function RetrieveEntitiesAttributesDisplayName(keys: string[]) {
             (attributesByEntity[entityName] ??= []).push(attribute);
         });
 
+        let stale = false;
         async function fetchData() {
             const results = await Promise.allSettled(
                 Object.entries(attributesByEntity).map(async ([entityName, attributes]) => {
@@ -31,6 +32,7 @@ export function RetrieveEntitiesAttributesDisplayName(keys: string[]) {
                     );
                 })
             );
+            if (stale) return;
 
             const names: Record<string, string> = {};
             results.forEach((result) => {
@@ -45,6 +47,7 @@ export function RetrieveEntitiesAttributesDisplayName(keys: string[]) {
             setData(names);
         }
         fetchData();
+        return () => { stale = true; };
     }, [_keys]);
 
     return data;

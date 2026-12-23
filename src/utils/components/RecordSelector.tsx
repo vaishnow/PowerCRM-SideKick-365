@@ -7,7 +7,7 @@ import { RetrieveAttributesMetaData } from '../hooks/XrmApi/RetrieveAttributesMe
 import { useBoolean } from 'usehooks-ts'
 import { Stack, Button, Dialog, DialogContent, DialogTitle, IconButton, InputAdornment, TextField, Pagination, Chip, Box, Paper, ListItem, type Theme, Tooltip, Typography } from '@mui/material';
 import SearchIcon from '@mui/icons-material/Search';
-import { DataGrid, type FooterPropsOverrides, type GridColDef, type GridColumnVisibilityModel, type GridFilterModel, gridPageSelector, gridPageSizeSelector, type GridPaginationModel, type GridRenderCellParams, gridRowCountSelector, type GridSortModel, GridToolbarColumnsButton, GridToolbarContainer, GridToolbarDensitySelector, GridToolbarExport, GridToolbarFilterButton, useGridApiContext, useGridSelector } from '@mui/x-data-grid';
+import { DataGrid, type FooterPropsOverrides, type GridColDef, type GridColumnVisibilityModel, type GridFilterModel, gridPageCountSelector, gridPageSelector, gridPageSizeSelector, type GridPaginationModel, gridPaginationRowCountSelector, type GridRenderCellParams, type GridSortModel, GridToolbarColumnsButton, GridToolbarContainer, GridToolbarDensitySelector, GridToolbarExport, GridToolbarFilterButton, useGridApiContext, useGridSelector } from '@mui/x-data-grid';
 import { DialogActions, LinearProgress } from '@mui/material'
 import { type RecordsDisplayNamesResponse, RetrieveRecordsDisplayNames } from '../hooks/XrmApi/RetrieveRecordsDisplayNames';
 import ClearIcon from '@mui/icons-material/Clear';
@@ -310,19 +310,21 @@ function CustomToolBar(props: CustomToolBarProps) {
 function CustomPagination() {
     const apiRef = useGridApiContext();
     const page = useGridSelector(apiRef, gridPageSelector);
-    const numberRows = useGridSelector(apiRef, gridRowCountSelector);
+    const numberRows = useGridSelector(apiRef, gridPaginationRowCountSelector);
+    const pageCount = useGridSelector(apiRef, gridPageCountSelector);
     const pageSize = useGridSelector(apiRef, gridPageSizeSelector);
 
     const countMin = pageSize * page;
     const countMinPlusPageSize = countMin + pageSize;
-    const countMax = countMinPlusPageSize < numberRows ? countMinPlusPageSize : numberRows;
+    // -1: the count is unknown
+    const countMax = numberRows === -1 || countMinPlusPageSize < numberRows ? countMinPlusPageSize : numberRows;
 
     return (
         <Stack direction='row' alignItems="center" spacing={0.5}>
-            <div>{countMin}-{countMax} of {numberRows}</div>
+            <div>{countMin}-{countMax} of {numberRows === -1 ? "unknown" : numberRows}</div>
             <Pagination
                 color="primary"
-                count={Math.ceil(numberRows / pageSize)}
+                count={pageCount}
                 page={page + 1}
                 onChange={(event, value) => apiRef.current?.setPage(value - 1)}
             />

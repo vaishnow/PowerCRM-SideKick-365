@@ -1,6 +1,8 @@
 import type { PlasmoCSConfig, PlasmoCSUIJSXContainer, PlasmoRender } from "plasmo";
+import { createElement } from "react";
 import { createRoot } from "react-dom/client";
 
+import ToolRoot from "../components/ToolRoot";
 import type { ProcessButton } from "./.processClass";
 
 type ProcessButtonConstructor<T extends ProcessButton> = {
@@ -15,12 +17,13 @@ export function buildGetRootContainer<T extends ProcessButton>(toolClass: Proces
     const instanceProcess = instance.getProcess();
 
     const roots = new Map<string, ReturnType<typeof createRoot>>();
+    let mountedIn: Element | null = null;
 
     function mountIfNeeded(container: Element) {
         if (roots.has(toolId)) return;
 
         const root = createRoot(container);
-        root.render(instanceProcess);
+        root.render(createElement(ToolRoot, null, instanceProcess));
         roots.set(toolId, root);
     }
 
@@ -36,10 +39,13 @@ export function buildGetRootContainer<T extends ProcessButton>(toolClass: Proces
         new Promise(() => {
             setInterval(() => {
                 const rootContainer = document.querySelector(toolId);
+                // a tool closed and reopened between two ticks has a new container
+                if (rootContainer !== mountedIn) {
+                    unmountIfNeeded();
+                    mountedIn = rootContainer;
+                }
                 if (rootContainer) {
                     mountIfNeeded(rootContainer);
-                } else {
-                    unmountIfNeeded();
                 }
             }, 137);
         });

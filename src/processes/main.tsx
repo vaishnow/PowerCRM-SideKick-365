@@ -140,6 +140,9 @@ const MainScreenCustomPanel: React.FunctionComponent<MainScreenCustomPanelProps>
         [processId: string]: React.ReactNode | null;
     }>({});
 
+    // Pinned tools closed with x: the button stays, the tool is unmounted until reopened.
+    const [closedPinned, setClosedPinned] = useState<string[]>([]);
+
     const [isForegroundPanes, setIsForegroundPanes] = useState<boolean>(false);
 
     useEffect(() => {
@@ -239,6 +242,7 @@ const MainScreenCustomPanel: React.FunctionComponent<MainScreenCustomPanelProps>
     }, [processesList]);
 
     const togglePanelDrawer = (processid: string) => {
+        setClosedPinned((prev) => prev.filter((id) => id !== processid));
         setPanelOpenedId((prev) => (prev !== processid ? processid : null));
     };
 
@@ -259,6 +263,12 @@ const MainScreenCustomPanel: React.FunctionComponent<MainScreenCustomPanelProps>
     }, []);
 
     const closeProcess = useCallback((processId: string) => {
+        if (processesList.some((process) => process.id === processId && process.startOnLoad)) {
+            setPanelOpenedId(null);
+            setOpenedProcessesBadge((prev) => ({ ...prev, [processId]: null }));
+            setClosedPinned((prev) => [...prev, processId]);
+            return;
+        }
         setOpenedProcesses((prev) => {
             const processToCloseIndex: ToolPanelButton | undefined = prev[processId];
             if (!processToCloseIndex) {
@@ -273,7 +283,7 @@ const MainScreenCustomPanel: React.FunctionComponent<MainScreenCustomPanelProps>
             const { [processId]: _, ...copy } = prev;
             return copy;
         });
-    }, []);
+    }, [processesList]);
 
     const toolsButton = useMemo(
         () =>
@@ -525,7 +535,7 @@ const MainScreenCustomPanel: React.FunctionComponent<MainScreenCustomPanelProps>
             </PanelDrawerItem>
 
             {Object.values(openedProcesses)
-                .filter((process) => process.isPanelProcess)
+                .filter((process) => process.isPanelProcess && !closedPinned.includes(process.prefixedId))
                 .map((process) => {
                     return (
                         <DrawerTool
@@ -704,9 +714,7 @@ function DrawerTool(props: DrawerToolProps) {
 
         const callback = (e: Event) => {
             const { badgeContent } = (e as CustomEvent).detail;
-            if (badgeContent) {
-                setBadgeInner(badgeContent);
-            }
+            setBadgeInner(badgeContent);
         };
 
         window.addEventListener(eventName, callback, false);

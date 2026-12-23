@@ -1,9 +1,12 @@
 import { useState, useEffect } from 'react'
+import { useSnackbar } from 'notistack'
 import { debugLog } from '../../global/common';
+import { rejectFromResponse } from '../../global/dataverseRequest';
 import { type AttributeMetadata, getMSTypeKeyByValue } from '../../types/requestsType';
 
 export function RetrieveAttributesMetaData(entityname: string): [AttributeMetadata[], boolean] {
 
+    const { enqueueSnackbar } = useSnackbar();
     const [data, setData] = useState<AttributeMetadata[]>([]);
     const [isFetching, setIsFetching] = useState<boolean>(false);
     const _entityname = entityname;
@@ -11,8 +14,12 @@ export function RetrieveAttributesMetaData(entityname: string): [AttributeMetada
 
     useEffect(() => {
         debugLog("RetrieveAttributesMetaData");
-        if (!_entityname) return;
+        if (!_entityname) {
+            setIsFetching(false);
+            return;
+        }
         // if (!_entityname || !idAttribute) return;
+        let stale = false;
         async function fetchData() {
             const response = await fetch(
                 Xrm.Utility.getGlobalContext().getClientUrl() +
@@ -29,7 +36,9 @@ export function RetrieveAttributesMetaData(entityname: string): [AttributeMetada
                 }
             });
 
+            if (!response.ok) await rejectFromResponse(response);
             const results = await response.json();
+            if (stale) return;
             results.value?.sort((a: any, b: any) => {
                 var n = a.DisplayName?.UserLocalizedLabel?.Label?.localeCompare(b.DisplayName?.UserLocalizedLabel?.Label);
                 if (n != null && n !== 0) {
@@ -64,13 +73,15 @@ export function RetrieveAttributesMetaData(entityname: string): [AttributeMetada
                 return t
             });
             setData(dataM)
-            setIsFetching(false)
         }
         setIsFetching(true)
         setData([])
         fetchData()
+            .catch((e) => { if (!stale) enqueueSnackbar(`RetrieveAttributesMetaData failed: ${e?.message ?? e}`, { variant: "error", preventDuplicate: true }); })
+            .finally(() => { if (!stale) setIsFetching(false); });
+        return () => { stale = true; };
 
-    }, [_entityname]);
+    }, [_entityname, enqueueSnackbar]);
 
     return [data, isFetching];
 }

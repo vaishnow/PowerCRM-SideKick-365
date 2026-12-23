@@ -16,6 +16,7 @@ import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
+import { useSnackbar } from "notistack";
 import React, { forwardRef, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useCopyToClipboard } from "usehooks-ts";
 
@@ -23,6 +24,7 @@ import EntitySelector from "../../utils/components/EntitySelector";
 import FilterInput from "../../utils/components/FilterInput";
 import LightTooltip from "../../utils/components/LightTooltip";
 import { ProcessButton, type ProcessProps, type ProcessRef } from "../../utils/global/.processClass";
+import { COPY_FAILED_MESSAGE } from "../../utils/hooks/use/useCopyWithSnack";
 import { useCurrentRecord } from "../../utils/hooks/use/useCurrentRecord";
 import { RetrievePicklistValues, type PickListOption } from "../../utils/hooks/XrmApi/RetrievePicklistValues";
 import { MSType } from "../../utils/types/requestsType";
@@ -154,27 +156,33 @@ const OptionSetTableMain = forwardRef<ProcessRef, ProcessProps>(function OptionS
         setOptionSetTable(optionSetTable);
     }, [pickList, multiPickList, stateList, statusList]);
 
+    const { enqueueSnackbar } = useSnackbar();
     const [tablesCopied, setTablesCopied] = useState(false);
 
-    const copyAll = useCallback(() => {
+    const copyAll = useCallback(async () => {
         const tableElements = Array.from(listRef.current?.querySelectorAll<HTMLTableElement>(`.${TABLE_CLASS}`) ?? []);
 
-        navigator.clipboard.write([
-            new ClipboardItem({
-                "text/html": new Blob(
-                    tableElements.flatMap((tableElement) => [tableElement.outerHTML, "<p></p>"]),
-                    {
-                        type: "text/html"
-                    }
-                ),
-                "text/plain": new Blob(
-                    tableElements.flatMap((tableElement) => [tableElement.innerText, "\r\n"]),
-                    {
-                        type: "text/plain"
-                    }
-                )
-            })
-        ]);
+        try {
+            await navigator.clipboard.write([
+                new ClipboardItem({
+                    "text/html": new Blob(
+                        tableElements.flatMap((tableElement) => [tableElement.outerHTML, "<p></p>"]),
+                        {
+                            type: "text/html"
+                        }
+                    ),
+                    "text/plain": new Blob(
+                        tableElements.flatMap((tableElement) => [tableElement.innerText, "\r\n"]),
+                        {
+                            type: "text/plain"
+                        }
+                    )
+                })
+            ]);
+        } catch {
+            enqueueSnackbar(COPY_FAILED_MESSAGE, { variant: "error" });
+            return;
+        }
 
         setTablesCopied(true);
         setTimeout(() => {
@@ -277,24 +285,30 @@ function OptionSetTable(props: OptionSetTableProps) {
         [metadata]
     );
 
+    const { enqueueSnackbar } = useSnackbar();
     const [tableCopied, setTableCopied] = useState(false);
 
-    const copyFn = () => {
+    const copyFn = async () => {
         if (!tableRef.current) return;
 
         const tableHTMLString = tableRef.current.outerHTML;
         const tableTextString = tableRef.current.innerText;
 
-        navigator.clipboard.write([
-            new ClipboardItem({
-                "text/html": new Blob([tableHTMLString], {
-                    type: "text/html"
-                }),
-                "text/plain": new Blob([tableTextString], {
-                    type: "text/plain"
+        try {
+            await navigator.clipboard.write([
+                new ClipboardItem({
+                    "text/html": new Blob([tableHTMLString], {
+                        type: "text/html"
+                    }),
+                    "text/plain": new Blob([tableTextString], {
+                        type: "text/plain"
+                    })
                 })
-            })
-        ]);
+            ]);
+        } catch {
+            enqueueSnackbar(COPY_FAILED_MESSAGE, { variant: "error" });
+            return;
+        }
 
         setTableCopied(true);
         setTimeout(() => {
@@ -463,9 +477,13 @@ function CopyTableCell(props: CopyTableCellProps & TableCellProps) {
 
     const [clicked, setClicked] = useState<boolean>(false);
 
+    const { enqueueSnackbar } = useSnackbar();
     const [, copyFn] = useCopyToClipboard();
-    const copy = () => {
-        copyFn(copyText);
+    const copy = async () => {
+        if (!(await copyFn(copyText))) {
+            enqueueSnackbar(COPY_FAILED_MESSAGE, { variant: "error" });
+            return;
+        }
         setClicked(true);
         setTimeout(() => {
             setClicked(false);

@@ -54,6 +54,41 @@ function toExtraqsPairs(attribute: Xrm.Attributes.Attribute, skippedFields: stri
     }
 }
 
+function isCreateFormReady(tab: Window, entityName: string) {
+    try {
+        const page = (tab as any).Xrm?.Page;
+        return page?.ui?.getFormType() === 1 && page.data?.entity?.getEntityName() === entityName && page.getAttribute().length > 0;
+    } catch {
+        return false; // Cross-origin during a sign-in redirect.
+    }
+}
+
+// Sets the fields that did not fit in the URL, once the form of the new tab is loaded.
+// shortcut: this tab must stay open until then, hand the values over in sessionStorage if that becomes a problem
+function setWhenFormReady(tab: Window, entityName: string, fields: { name: string, value: unknown }[]) {
+    const deadline = Date.now() + 60000;
+    const timer = setInterval(() => {
+        const ready = isCreateFormReady(tab, entityName);
+        if (!ready && !tab.closed && Date.now() < deadline) return;
+        clearInterval(timer);
+
+        const missedFields = fields.filter(({ name, value }) => {
+            try {
+                const attribute = ready ? (tab as any).Xrm.Page.getAttribute(name) : null;
+                if (!attribute) return true;
+                attribute.setValue((tab as any).structuredClone(value)); // Dates and arrays must belong to the new tab.
+                return false;
+            } catch {
+                return true;
+            }
+        });
+
+        if (missedFields.length) {
+            Xrm.Navigation.openAlertDialog({ text: `These fields were not copied: ${missedFields.map(field => field.name).join(", ")}.` });
+        }
+    }, 500);
+}
+
 function CloneRecord(props: IToolButtonStandard) {
 
     const { formContext } = useContext(FormToolContext);
@@ -104,23 +139,26 @@ function CloneRecord(props: IToolButtonStandard) {
         const formId = formContext.ui?.formSelector?.getCurrentItem?.()?.getId?.();
         const formIdPairs: [string, string][] = formId ? [["formid", formatId(formId)]] : [];
 
-        const keptPairs = formContext.getAttribute().flatMap(attribute => toExtraqsPairs(attribute, skippedFields));
+        const urlFields = formContext.getAttribute()
+            .map(attribute => ({ name: attribute.getName(), value: attribute.getValue() as unknown, pairs: toExtraqsPairs(attribute, skippedFields) }))
+            .filter(field => field.pairs.length);
 
-        const droppedFields: string[] = [];
-        while (keptPairs.length && buildExtraqs([...keptPairs, ...formIdPairs]).length > extraqsMaxLength) {
-            const longestIndex = keptPairs.reduce((longest, pair, index) => pair[1].length > keptPairs[longest][1].length ? index : longest, 0);
-            droppedFields.push(keptPairs[longestIndex][0]);
-            keptPairs.splice(longestIndex, 1);
+        const lateFields: typeof urlFields = [];
+        while (urlFields.length && buildExtraqs([...urlFields.flatMap(field => field.pairs), ...formIdPairs]).length > extraqsMaxLength) {
+            const longestIndex = urlFields.reduce((longest, field, index) => buildExtraqs(field.pairs).length > buildExtraqs(urlFields[longest].pairs).length ? index : longest, 0);
+            lateFields.push(...urlFields.splice(longestIndex, 1));
         }
 
         const appId = new URLSearchParams(window.location.search).get("appid");
-        const url = `${window.location.origin}${window.location.pathname}?pagetype=entityrecord&etn=${entityName}${appId ? `&appid=${appId}` : ""}&extraqs=${buildExtraqs([...keptPairs, ...formIdPairs])}`;
+        const url = `${window.location.origin}${window.location.pathname}?pagetype=entityrecord&etn=${entityName}${appId ? `&appid=${appId}` : ""}&extraqs=${buildExtraqs([...urlFields.flatMap(field => field.pairs), ...formIdPairs])}`;
 
-        window.open(url, "_blank");
-
-        if (droppedFields.length) {
-            Xrm.Navigation.openAlertDialog({ text: `The clone URL was too long. These fields were not copied: ${droppedFields.join(", ")}.` });
+        const tab = window.open(url, "_blank");
+        if (!tab) {
+            Xrm.Navigation.openAlertDialog({ text: "The browser blocked the new tab. Allow pop-ups for this site, then clone again." });
+            return;
         }
+
+        if (lateFields.length) setWhenFormReady(tab, entityName, lateFields);
     }
 
     return (

@@ -3,6 +3,7 @@ import PestControlIcon from "@mui/icons-material/PestControl";
 import RestartAltIcon from "@mui/icons-material/RestartAlt";
 import SecurityIcon from "@mui/icons-material/Security";
 import { LinearProgress } from "@mui/material";
+import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Checkbox from "@mui/material/Checkbox";
 import Divider from "@mui/material/Divider";
@@ -168,9 +169,9 @@ const Impersonation = forwardRef<ProcessRef, ProcessProps>(function Impersonatio
             if (
                 securityRoleSelected.filter(
                     (selectedRole) =>
-                        user.securityRoles.filter((securityRole) => securityRole.roleid === selectedRole.roleid)
+                        user.securityRoles.filter((securityRole) => securityRole.rootroleid === selectedRole.roleid)
                             .length +
-                        (user.teamsRoles?.filter((teamRole) => teamRole.roleid === selectedRole.roleid).length ?? 0)
+                        (user.teamsRoles?.filter((teamRole) => teamRole.rootroleid === selectedRole.roleid).length ?? 0)
                 ).length !== securityRoleSelected.length
             ) {
                 return false;
@@ -206,6 +207,14 @@ const Impersonation = forwardRef<ProcessRef, ProcessProps>(function Impersonatio
                 </Typography>
             </DontShowInfo>
 
+            <Alert severity="warning" sx={{ py: 0 }}>
+                <Typography variant="body2">
+                    Impersonation applies to every open tab of this environment, but only this tab reloads. Other tabs
+                    act as the selected user without showing it, and can keep showing the message after you stop. Reload
+                    them yourself each time you start, change or stop.
+                </Typography>
+            </Alert>
+
             <Stack direction="row" spacing={0.5} width="-webkit-fill-available">
 
                 <SecurityRoleMenu
@@ -229,7 +238,7 @@ const Impersonation = forwardRef<ProcessRef, ProcessProps>(function Impersonatio
             </Stack>
             <Divider />
 
-            {completion < 100 && (
+            {completion < 100 && (isFetching || totalActiveUsers > 0) && (
                 <Box>
                     <Typography variant="body2" sx={{ color: "text.secondary" }}>
                         <i>Fetching teams security roles...</i>

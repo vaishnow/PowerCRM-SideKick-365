@@ -1,5 +1,7 @@
 import { useState, useEffect } from 'react'
+import { useSnackbar } from 'notistack'
 import { debugLog } from '../../global/common';
+import { rejectFromResponse } from '../../global/dataverseRequest';
 import { MSType } from '../../types/requestsType';
 
 export interface PickList {
@@ -47,6 +49,7 @@ export interface LocalizedLabel {
 
 export function RetrievePicklistValues(entityname: string, type: MSType, fieldname?: string): [{ [attributeLogicalName: string]: PickList }, boolean] {
 
+    const { enqueueSnackbar } = useSnackbar();
     const [data, setData] = useState<{ [attributeLogicalName: string]: PickList }>({});
     const [isFetching, setIsFetching] = useState<boolean>(false);
 
@@ -57,6 +60,7 @@ export function RetrievePicklistValues(entityname: string, type: MSType, fieldna
             return;
         }
 
+        let stale = false;
         async function fetchData() {
             const _filter = fieldname ? `&$filter=LogicalName eq '${fieldname}'` : '';
             const response = await fetch(
@@ -72,19 +76,23 @@ export function RetrievePicklistValues(entityname: string, type: MSType, fieldna
                 }
             });
 
+            if (!response.ok) await rejectFromResponse(response);
             const results = await response.json();
+            if (stale) return;
 
 
             const values: { [attributeLogicalName: string]: PickList } = results.value?.reduce((previousValue: any, currentValue: any, currentIndex: number, array: any[]) => ({ ...previousValue, [currentValue.LogicalName]: currentValue.OptionSet }), {});
 
-            setIsFetching(false);
             setData(values);
         }
         setIsFetching(true);
         setData({})
-        fetchData();
+        fetchData()
+            .catch((e) => { if (!stale) enqueueSnackbar(`RetrievePicklistValues failed: ${e?.message ?? e}`, { variant: "error", preventDuplicate: true }); })
+            .finally(() => { if (!stale) setIsFetching(false); });
+        return () => { stale = true; };
 
-    }, [fieldname, type, entityname]);
+    }, [fieldname, type, entityname, enqueueSnackbar]);
 
     return [data, isFetching];
 }

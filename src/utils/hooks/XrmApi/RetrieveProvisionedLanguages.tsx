@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { useSnackbar } from 'notistack'
 import { debugLog } from '../../global/common';
 
 export interface ProvisionedLanguage {
@@ -8,6 +9,7 @@ export interface ProvisionedLanguage {
 
 export function RetrieveProvisionedLanguages(): [ProvisionedLanguage[], boolean] {
 
+    const { enqueueSnackbar } = useSnackbar();
     const [data, setData] = useState<ProvisionedLanguage[]>([]);
     const [isFetching, setFetching] = useState<boolean>(true);
 
@@ -47,15 +49,15 @@ export function RetrieveProvisionedLanguages(): [ProvisionedLanguage[], boolean]
             catch {
                 setData(lcids.map(lcid => ({ localeid: lcid, name: String(lcid) })));
             }
-
-            setFetching(false);
         }
 
         setData([]);
         setFetching(true);
-        fetchData();
+        fetchData()
+            .catch((e) => enqueueSnackbar(`RetrieveProvisionedLanguages failed: ${e?.message ?? e}`, { variant: "error", preventDuplicate: true }))
+            .finally(() => setFetching(false));
 
-    }, []);
+    }, [enqueueSnackbar]);
 
     return [data, isFetching];
 }

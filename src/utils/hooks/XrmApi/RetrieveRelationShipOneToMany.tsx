@@ -1,16 +1,23 @@
 import { useState, useEffect, useMemo } from 'react'
+import { useSnackbar } from 'notistack'
 import { debugLog } from '../../global/common';
+import { rejectFromResponse } from '../../global/dataverseRequest';
 import type { RelationShipMetadata, RelationShipMetadataOneToMany } from '../../types/requestsType';
 
 export function RetrieveRelationShipOneToMany(entityname: string): [RelationShipMetadataOneToMany[], boolean] {
 
+    const { enqueueSnackbar } = useSnackbar();
     const [data, setData] = useState<RelationShipMetadataOneToMany[]>([])
     const [isFetching, setIsFetching] = useState<boolean>(false)
     const _entityname = useMemo(() => entityname, [entityname]);
 
     useEffect(() => {
         debugLog("RetrieveRelationShipOneToMany");
-        if (!_entityname) return;
+        if (!_entityname) {
+            setIsFetching(false);
+            return;
+        }
+        let stale = false;
         async function fetchData() {
             const response = await fetch(
                 Xrm.Utility.getGlobalContext().getClientUrl() +
@@ -26,7 +33,9 @@ export function RetrieveRelationShipOneToMany(entityname: string): [RelationShip
                 }
             });
 
+            if (!response.ok) await rejectFromResponse(response);
             const results = await response.json();
+            if (stale) return;
 
             results.value?.sort((a: any, b: any) => {
                 var n = a.DisplayName?.UserLocalizedLabel?.Label?.localeCompare(b.DisplayName?.UserLocalizedLabel?.Label);
@@ -37,13 +46,15 @@ export function RetrieveRelationShipOneToMany(entityname: string): [RelationShip
             });
             
             setData(results.value)
-            setIsFetching(false)
         }
         setIsFetching(true)
         setData([])
         fetchData()
+            .catch((e) => { if (!stale) enqueueSnackbar(`RetrieveRelationShipOneToMany failed: ${e?.message ?? e}`, { variant: "error", preventDuplicate: true }); })
+            .finally(() => { if (!stale) setIsFetching(false); });
+        return () => { stale = true; };
 
-    }, [_entityname]);
+    }, [_entityname, enqueueSnackbar]);
 
     return [data, isFetching];
 }

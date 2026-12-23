@@ -187,10 +187,12 @@ export function RetrieveAuditHistory(
             };
         }
 
+        let stale = false;
         async function fetchData() {
             const results = await Promise.allSettled(
                 _sources.map((source) => fetchSource(source.entityName, source.recordId))
             );
+            if (stale) return;
 
             const errors: string[] = [];
             const rows: AuditRow[] = [];
@@ -223,6 +225,7 @@ export function RetrieveAuditHistory(
 
         setIsFetching(true);
         fetchData();
+        return () => { stale = true; };
     }, [_sourcesKey, _page, _pageSize, launchFlag]);
 
     return [data, isFetching, error, refresh, hasMore];
