@@ -1,3 +1,4 @@
+import { useSnackbar } from "notistack";
 import { createContext, useCallback, useEffect, useMemo, useState } from "react";
 import type { IPluginTraceLogControllerContext, ITraceLogsAPI, PluginTraceLog, SdkMessageProcessingStep, SdkMessageProcessingStepImage } from "../type";
 import { debugLog, formatId, noOperation } from "../../../global/common";
@@ -112,6 +113,7 @@ export const TraceLogsAPI = (props: TraceLogsAPIProps & React.PropsWithChildren)
 
     const { items: fetchLogQueueItems, shift: getNextPluginTraceLogToFetch, unshift: addPluginTraceLogToFetch } = useStateQueue<PluginTraceLog>([]);
     const [isFetchingSteps, setIsFetchingSteps] = useState(false);
+    const { enqueueSnackbar } = useSnackbar();
 
     useEffect(() => {
         if (isFetchingSteps) {
@@ -132,17 +134,17 @@ export const TraceLogsAPI = (props: TraceLogsAPIProps & React.PropsWithChildren)
             pluginTraceLogs.forEach(pluginTraceLog => {
                 addMessageProcessingStepImages(pluginTraceLog.plugintracelogid, resultPluginImages.entities.filter(images => images._sdkmessageprocessingstepid_value === pluginTraceLog.pluginstepid));
             });
-
-            setIsFetchingSteps(false);
         }
 
         const queueItemsToProcess = getNextPluginTraceLogToFetch(maxFetchingRecord);
         if (queueItemsToProcess?.length) {
             setIsFetchingSteps(true);
-            fetch(queueItemsToProcess);
+            fetch(queueItemsToProcess)
+                .catch((e) => enqueueSnackbar(`Retrieving plugin steps failed: ${e?.message ?? e}`, { variant: "error", preventDuplicate: true }))
+                .finally(() => setIsFetchingSteps(false));
         }
 
-    }, [isFetchingSteps, fetchLogQueueItems, getNextPluginTraceLogToFetch, maxFetchingRecord, addMessageProcessingSteps, addMessageProcessingStepImages]);
+    }, [isFetchingSteps, fetchLogQueueItems, getNextPluginTraceLogToFetch, maxFetchingRecord, addMessageProcessingSteps, addMessageProcessingStepImages, enqueueSnackbar]);
 
     const addStepToFetchingQueue = useCallback((pluginTraceLog: PluginTraceLog) => {
         if (fetchLogQueueItems.find(item => item.plugintracelogid === pluginTraceLog.plugintracelogid)) {
