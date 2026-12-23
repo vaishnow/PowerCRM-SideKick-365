@@ -51,7 +51,7 @@ class ImpersonationButton extends ToolPanelButton {
                         if (result.entities.length > 0) {
                             const user: ActiveUser = await ConvertToActiveUserObject(result.entities[0]);
 
-                            snackbarProviderContext.enqueueSnackbar(<>You are impersonating <b>{user.fullname}</b> ({user.systemuserid})</>, {
+                            snackbarProviderContext.enqueueSnackbar(<>You are impersonating <b>{user.fullname}</b> ({user.systemuserid}) in every open tab of this environment. If you changed or stopped this in another tab, reload this one: this message does not update itself.</>, {
                                 variant: 'detailsFile',
                                 detailsVariant: 'info',
                                 persist: true,

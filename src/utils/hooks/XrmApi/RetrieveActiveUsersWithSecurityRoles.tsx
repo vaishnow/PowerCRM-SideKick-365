@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { useSnackbar } from 'notistack'
 import { debugLog } from '../../global/common';
 import type { ActiveUser } from '../../types/ActiveUser';
 import type { SecurityRole, TeamsSecurityRole } from '../../types/SecurityRole';
@@ -7,6 +8,7 @@ import { useDictionnary } from '../use/useDictionnary';
 
 export function RetrieveActiveUsersWithSecurityRoles(islicensed: boolean) {
 
+    const { enqueueSnackbar } = useSnackbar();
     const { values: activeUsers, setValue: setActiveUser, setDict: setActiveUsers } = useDictionnary<ActiveUser>({});
     const [isFetching, setFetching] = useState<boolean>(false);
 
@@ -15,7 +17,7 @@ export function RetrieveActiveUsersWithSecurityRoles(islicensed: boolean) {
         async function fetchData() {
             debugLog("RetrieveActiveUsersWithSecurityRoles");
 
-            const result = await Xrm.WebApi.online.retrieveMultipleRecords("systemuser", "?$select=entityimage_url,systemuserid,azureactivedirectoryobjectid,fullname,internalemailaddress&$expand=systemuserroles_association($select=roleid,name,roleidunique),teammembership_association($select=teamid,name)&$filter=(isdisabled eq false" + (islicensed ? " and islicensed eq true" : "") + ")&$orderby=fullname asc");
+            const result = await Xrm.WebApi.online.retrieveMultipleRecords("systemuser", "?$select=entityimage_url,systemuserid,azureactivedirectoryobjectid,fullname,internalemailaddress&$expand=systemuserroles_association($select=roleid,name,roleidunique,_parentrootroleid_value),teammembership_association($select=teamid,name)&$filter=(isdisabled eq false" + (islicensed ? " and islicensed eq true" : "") + ")&$orderby=fullname asc");
 
             const retrievedUsers = result.entities.filter(user => user.systemuserroles_association.length > 0 || user.teammembership_association.length > 0);
             setActiveUsers(Object.fromEntries(retrievedUsers.map(user => (
@@ -30,24 +32,28 @@ export function RetrieveActiveUsersWithSecurityRoles(islicensed: boolean) {
                             name: role["name"],
                             roleid: role["roleid"],
                             uniqueid: role["roleidunique"],
+                            rootroleid: role["_parentrootroleid_value"] ?? role["roleid"],
                         }
                     }),
                     teamsRoles: undefined
                 }]
             ))));
 
-            setFetching(false);
-
             retrievedUsers.forEach(async (user) => {
-                const activeUser = await ConvertToActiveUserObject(user);
+                const activeUser = await ConvertToActiveUserObject(user).catch((e) => {
+                    enqueueSnackbar(`Retrieving the team roles of some users failed: ${e?.message ?? e}`, { key: "ActiveUsersTeamsRoles", variant: "error", preventDuplicate: true });
+                    return ConvertToActiveUserObject({ ...user, teammembership_association: [] });
+                });
                 setActiveUser(activeUser.systemuserid, activeUser);
             });
         }
         setFetching(true);
         setActiveUsers({});
-        fetchData();
+        fetchData()
+            .catch((e) => enqueueSnackbar(`RetrieveActiveUsersWithSecurityRoles failed: ${e?.message ?? e}`, { variant: "error", preventDuplicate: true }))
+            .finally(() => setFetching(false));
 
-    }, [islicensed, setActiveUser, setActiveUsers]);
+    }, [islicensed, setActiveUser, setActiveUsers, enqueueSnackbar]);
 
     return { activeUsers, isFetching };
 }
@@ -66,6 +72,7 @@ export async function ConvertToActiveUserObject(user: any) {
                     name: role["name"],
                     roleid: role["roleid"],
                     uniqueid: role["roleidunique"],
+                    rootroleid: role["_parentrootroleid_value"] ?? role["roleid"],
                 }
             }),
             teamsRoles: await (async () => {
@@ -74,7 +81,7 @@ export async function ConvertToActiveUserObject(user: any) {
 
                 while (filter.length > 0) {
                     const nextFilter = filter.splice(0, FILTER_THRESHOLD);
-                    const teams = await Xrm.WebApi.online.retrieveMultipleRecords("team", `?$select=teamid,name&$expand=teamroles_association($select=roleid,name,roleidunique)&$filter=(${nextFilter.join(' or ')})`);
+                    const teams = await Xrm.WebApi.online.retrieveMultipleRecords("team", `?$select=teamid,name&$expand=teamroles_association($select=roleid,name,roleidunique,_parentrootroleid_value)&$filter=(${nextFilter.join(' or ')})`);
 
                     const teamRoles = teams.entities.flatMap<TeamsSecurityRole>(team => {
                         return team.teamroles_association.map((role: any) => {
@@ -82,6 +89,7 @@ export async function ConvertToActiveUserObject(user: any) {
                                 name: role["name"],
                                 roleid: role["roleid"],
                                 uniqueid: role["roleidunique"],
+                                rootroleid: role["_parentrootroleid_value"] ?? role["roleid"],
                                 teamid: team["teamid"],
                                 teamname: team["name"],
                             }
