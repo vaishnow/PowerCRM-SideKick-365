@@ -578,6 +578,8 @@ const AuditHistory = forwardRef<ProcessRef, ProcessProps>(function AuditHistory(
                               left: 0,
                               bottom: 0,
                               right: 47,
+                              // Overrides width="100%", which would push the right side under that strip.
+                              width: "auto",
                               zIndex: 1300,
                               bgcolor: "background.paper"
                           }
@@ -819,7 +821,10 @@ const AuditHistory = forwardRef<ProcessRef, ProcessProps>(function AuditHistory(
                         columns={columns}
                         getRowId={(row) => row.id}
                         loading={isFetching}
-                        initialState={{ columns: { columnVisibilityModel: HIDDEN_COLUMNS } }}
+                        initialState={{
+                            columns: { columnVisibilityModel: HIDDEN_COLUMNS },
+                            pagination: { paginationModel: { pageSize: -1 } }
+                        }}
                         rowHeight={32}
                         columnHeaderHeight={36}
                         disableRowSelectionOnClick
