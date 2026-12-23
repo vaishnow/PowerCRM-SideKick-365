@@ -252,8 +252,11 @@ const OptionsScreen: React.FunctionComponent = () => {
                                     onChange={(e) => setEnvironmentThemeEnabled(e.target.checked)}
                                 />
                             }
-                            label='Environment colours (applies after refresh)'
+                            label='Environment colours and guards (applies after refresh)'
                         />
+                        <Typography variant='caption' color='text.secondary'>
+                            Off turns colouring and every guard off everywhere, whatever each environment is set to.
+                        </Typography>
                     </Stack>
                 </Paper>
 
