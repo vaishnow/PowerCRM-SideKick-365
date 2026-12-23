@@ -35,8 +35,9 @@ class EnvironmentGuardButton extends ToolPanelButton {
                     off, on every environment type.
                 </Typography>
                 <Typography>
-                    This is an <b>accident guard, not a security control</b>: it stops this browser while the
-                    extension is on. It does nothing about the API from elsewhere, or a disabled extension.
+                    This is an <b>accident guard, not a security control</b>: it only covers Dynamics pages
+                    open in this browser, while the extension is on. It does nothing about requests from another website,
+                    the API from elsewhere, or a disabled extension.
                 </Typography>
             </>
         );
