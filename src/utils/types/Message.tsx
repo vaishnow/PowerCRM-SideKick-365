@@ -9,6 +9,9 @@ export enum MessageType {
     SETCONFIGURATION = 'setConfiguration',
     GETCONFIGURATION = 'getConfiguration',
 
+    SETWRITEBLOCK = 'setWriteBlock',
+    CLEARWRITEBLOCK = 'clearWriteBlock',
+
     // ENABLESCRIPTOVERRIDING = 'EnableScriptOverriding',
     // DISABLESCRIPTOVERRIDING = 'DisableScriptOverriding',
     // GETCURRENTSCRIPTOVERRIDING = 'GetCurrentScriptOverriding',

@@ -41,6 +41,7 @@ import {
     BarStyle,
     defaultEnvironmentTheme,
     resolveEnvironmentStyle,
+    ENVIRONMENT_THEME_CHANGED_EVENT,
     STORAGE_EnvironmentTheme,
     type EnvironmentInfo,
     type EnvironmentStyle,
@@ -54,25 +55,34 @@ import {
     STORAGE_ForegroundPanes,
     STORAGE_ListName
 } from "../utils/global/var";
+import { installRequestObserver, installSaveBlock } from "./environmentGuard/guard";
 import { useEnvironment } from "../utils/hooks/use/useEnvironment";
 import { MessageType } from "../utils/types/Message";
 import { defaultToolList, getToolButton } from "./buttonList";
 
 export const MainScreen: React.FunctionComponent = () => {
-    const environment = useEnvironment();
-    const [environmentTheme, setEnvironmentTheme] = useState<TYPE_EnvironmentTheme>(defaultEnvironmentTheme);
+    const detectedEnvironment = useEnvironment();
+    const [environmentTheme, setEnvironmentTheme] = useState<TYPE_EnvironmentTheme | null>(null);
+    // Acting on the defaults before the stored settings arrive would clear an armed write block.
+    const environment = environmentTheme ? detectedEnvironment : null;
 
     useEffect(() => {
-        MessageManager.sendMessage(MessageType.GETCONFIGURATION, {
-            key: STORAGE_EnvironmentTheme
-        }).then(function (response: TYPE_EnvironmentTheme | null) {
-            if (!response) return;
-            setEnvironmentTheme({ ...defaultEnvironmentTheme, ...response });
-        });
+        const load = () => {
+            MessageManager.sendMessage(MessageType.GETCONFIGURATION, {
+                key: STORAGE_EnvironmentTheme
+            }).then(function (response: TYPE_EnvironmentTheme | null) {
+                setEnvironmentTheme({ ...defaultEnvironmentTheme, ...response });
+            });
+        };
+
+        load();
+        // The editors live in their own roots, so a save there only reaches us through this event.
+        window.addEventListener(ENVIRONMENT_THEME_CHANGED_EVENT, load);
+        return () => window.removeEventListener(ENVIRONMENT_THEME_CHANGED_EVENT, load);
     }, []);
 
     const environmentStyle = useMemo(
-        () => resolveEnvironmentStyle(environmentTheme, environment),
+        () => resolveEnvironmentStyle(environmentTheme ?? defaultEnvironmentTheme, environment),
         [environmentTheme, environment]
     );
 
@@ -119,6 +129,8 @@ const MainScreenCustomPanel: React.FunctionComponent<MainScreenCustomPanelProps>
     props: MainScreenCustomPanelProps
 ) => {
     const { environment, environmentStyle } = props;
+
+    const { enqueueSnackbar } = useSnackbar();
 
     // A solid bar paints over the primary colour, so its contents have to switch to the contrast colour.
     const isSolidBar = environmentStyle?.barStyle === BarStyle.Solid;
@@ -202,6 +214,57 @@ const MainScreenCustomPanel: React.FunctionComponent<MainScreenCustomPanelProps>
         setPageStyle();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [panelOpenedId, isForegroundPanes, isMainDrawerOpened]);
+
+    useEffect(() => {
+        // CSS rather than setDisabled: a stylesheet keeps applying to re-rendered DOM on its own.
+        const rules: { [selector: string]: string[] } = {};
+
+        if (environmentStyle?.lockCommandBar) {
+            // The whole bar, not its buttons: D365 handles the click on a wrapper, so making only
+            // the button inert let the click fall through to that wrapper and still fire.
+            // A descendant can re-enable itself with pointer-events:auto, so the allowlist survives.
+            rules['[data-id="CommandBar"]'] = ["pointer-events: none", "opacity: 0.5"];
+            // topBar is a data-id, not an id - verified against a live org.
+            rules['[data-id="topBar"] [data-id="CommandBar"]'] = ["pointer-events: auto", "opacity: 1"];
+            rules[
+                '[data-id="CommandBar"] button[data-id$=".RefreshModernButton"],[data-id="CommandBar"] button[data-id$=".CheckAccess"]'
+            ] = ["pointer-events: auto", "opacity: 1"];
+        }
+        if (environmentStyle?.lockFields) {
+            rules['[data-id*="fieldControl"]'] = ["pointer-events: none"];
+        }
+
+        setStyle(document, "environmentguard", rules);
+    }, [environmentStyle]);
+
+    useEffect(() => {
+        if (!environmentStyle?.preventSave) return;
+        return installSaveBlock();
+    }, [environmentStyle]);
+
+    useEffect(() => {
+        const clientUrl = environment?.url;
+        if (!clientUrl || !environmentStyle?.logBlocked) return;
+
+        let warned = false;
+        return installRequestObserver(clientUrl, () => {
+            if (warned) return;
+            warned = true; // One toast per page load; the tool's log carries the rest.
+            enqueueSnackbar("A write request was blocked or failed. See Environment Guard.", {
+                variant: "warning"
+            });
+        });
+    }, [environment, environmentStyle, enqueueSnackbar]);
+
+    useEffect(() => {
+        const clientUrl = environment?.url;
+        if (!clientUrl) return;
+
+        MessageManager.sendMessage(
+            environmentStyle?.blockWrites ? MessageType.SETWRITEBLOCK : MessageType.CLEARWRITEBLOCK,
+            { clientUrl: clientUrl }
+        );
+    }, [environment, environmentStyle]);
 
     useEffect(() => {
         const borderWidth = environmentStyle?.borderWidth ?? 0;

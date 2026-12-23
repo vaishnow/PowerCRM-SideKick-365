@@ -1,12 +1,12 @@
 import type { PlasmoCSConfig } from "plasmo";
 
-import EnvironmentThemeProcess from "~processes/environmentTheme/tool";
+import EnvironmentGuardProcess from "~processes/environmentGuard/tool";
 import { buildGetRootContainer } from "~utils/global/toolContentAbstract";
 
 export const config: PlasmoCSConfig = {
     matches: ["*://*/*"],
     world: "MAIN"
 };
-export const getRootContainer = buildGetRootContainer(EnvironmentThemeProcess);
+export const getRootContainer = buildGetRootContainer(EnvironmentGuardProcess);
 
 export default () => null;

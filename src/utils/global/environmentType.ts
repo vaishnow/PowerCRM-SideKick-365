@@ -95,6 +95,14 @@ export type EnvironmentStyle = {
     /** 0 means no border. Capped at 10 by the editor. */
     borderWidth: number;
     showLabel: boolean;
+    /** Network level: refuses write requests to this organization's Web API. */
+    blockWrites: boolean;
+    /** Accident guards: they block clicks, nothing more. */
+    lockCommandBar: boolean;
+    lockFields: boolean;
+    preventSave: boolean;
+    warnOnLoad: boolean;
+    logBlocked: boolean;
 };
 
 /** An override only stores what was changed for that one environment, so every field is optional. */
@@ -123,7 +131,15 @@ const environmentTypeStyles: { [key in EnvironmentType]: Pick<EnvironmentStyle, 
 const defaultStyleOptions = {
     barStyle: BarStyle.None,
     borderWidth: 0,
-    showLabel: true
+    showLabel: true,
+    // Every guard is opt-in, on every environment type including Production. Arming them for
+    // someone automatically blocks real work on an org they never configured.
+    blockWrites: false,
+    lockCommandBar: false,
+    lockFields: false,
+    preventSave: false,
+    warnOnLoad: false,
+    logBlocked: false
 };
 
 /** What an environment looks like before anyone overrides it. Also what the editor starts from. */
@@ -147,4 +163,12 @@ export function resolveEnvironmentStyle(
         ...getEnvironmentDefaultStyle(environment),
         ...(environment ? theme.overrides[environment.url] : undefined)
     };
+}
+
+// Literal, not PROJECT_PREFIX: importing var.ts from here would close an import cycle.
+export const ENVIRONMENT_THEME_CHANGED_EVENT = "powercrm-sidekick-365-environmentthemechanged";
+
+/** Each tool is its own content-script bundle, so the main panel only hears about a save via window. */
+export function notifyEnvironmentThemeChanged() {
+    window.dispatchEvent(new CustomEvent(ENVIRONMENT_THEME_CHANGED_EVENT));
 }
