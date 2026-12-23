@@ -114,7 +114,13 @@ const EnvironmentGuard = forwardRef<ProcessRef, ProcessProps>(function Environme
         props.setBadge(blocked.length || null);
     }, [blocked, props]);
 
-    const persist = useCallback((updated: TYPE_EnvironmentTheme) => {
+    const persist = useCallback(async (change: (stored: TYPE_EnvironmentTheme) => TYPE_EnvironmentTheme) => {
+        // Another organisation's tab may have saved since this tool opened.
+        const response: TYPE_EnvironmentTheme | null = await MessageManager.sendMessage(
+            MessageType.GETCONFIGURATION,
+            { key: STORAGE_EnvironmentTheme }
+        );
+        const updated = change({ ...defaultEnvironmentTheme, ...response });
         setEnvironmentTheme(updated);
         MessageManager.sendMessage(MessageType.SETCONFIGURATION, {
             key: STORAGE_EnvironmentTheme,
@@ -127,16 +133,17 @@ const EnvironmentGuard = forwardRef<ProcessRef, ProcessProps>(function Environme
         (next: EnvironmentStyle | null) => {
             if (!environment) return;
 
-            const overrides = { ...environmentTheme.overrides };
-            if (next) {
-                overrides[environment.url] = next;
-            } else {
-                delete overrides[environment.url];
-            }
-
-            persist({ ...environmentTheme, overrides: overrides });
+            persist((stored) => {
+                const overrides = { ...stored.overrides };
+                if (next) {
+                    overrides[environment.url] = next;
+                } else {
+                    delete overrides[environment.url];
+                }
+                return { ...stored, overrides: overrides };
+            });
         },
-        [environment, environmentTheme, persist]
+        [environment, persist]
     );
 
     const toggle = useCallback(
@@ -159,7 +166,8 @@ const EnvironmentGuard = forwardRef<ProcessRef, ProcessProps>(function Environme
         <Stack direction="column" spacing={1} width="-webkit-fill-available" height="calc(100% - 20px)" padding="10px">
             <Alert severity="warning" sx={{ py: 0 }}>
                 <Typography variant="body2">
-                    An accident guard, not a security control. It stops this browser while the extension is on.
+                    An accident guard, not a security control. It only covers Dynamics pages open in this browser, while
+                    the extension is on. Requests that start on another website are not blocked.
                 </Typography>
             </Alert>
 
@@ -168,7 +176,10 @@ const EnvironmentGuard = forwardRef<ProcessRef, ProcessProps>(function Environme
                 control={
                     <Switch
                         checked={environmentTheme.enabled}
-                        onChange={(event) => persist({ ...environmentTheme, enabled: event.target.checked })}
+                        onChange={(event) => {
+                            const enabled = event.target.checked;
+                            persist((stored) => ({ ...stored, enabled: enabled }));
+                        }}
                     />
                 }
                 label={<Typography variant="body2">Enabled for every environment</Typography>}
