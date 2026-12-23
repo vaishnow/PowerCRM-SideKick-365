@@ -40,7 +40,7 @@ const PluginTraceLogsList = React.memo((props: LittleListProps) => {
                     onScroll={(e) => setScrollTop((e.target as HTMLElement).scrollTop)}
                     data={pluginTraceLogs}
                     itemContent={(index, pluginTraceLog) => {
-                        return <TraceLogsListItem pluginTraceLog={pluginTraceLog} />
+                        return <TraceLogsListItem key={pluginTraceLog.plugintracelogid} pluginTraceLog={pluginTraceLog} />
                     }}
                 />
             </List>
