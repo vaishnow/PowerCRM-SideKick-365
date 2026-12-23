@@ -32,6 +32,7 @@ import type { ToolPanelButton } from "~utils/global/.toolPanelButton";
 import packageJson from "../../package.json";
 import { KoFiIcon } from "../icons/BuyMeACoffee";
 import BlackWhiteIconButton from "../utils/components/BlackWhiteIconButton";
+import CommandPalette from "../utils/components/CommandPalette";
 import DetailsSnackbar from "../utils/components/DetailsSnackbar";
 import OpenOptionsButton from "../utils/components/OpenOptionsButton";
 import PanelDrawerItem from "../utils/components/PanelDrawer/PanelDrawerItem";
@@ -610,6 +611,14 @@ const MainScreenCustomPanel: React.FunctionComponent<MainScreenCustomPanelProps>
                         />
                     );
                 })}
+
+            <CommandPalette
+                tools={processesList.filter((p) => !p.hidden).map((p) => getToolButton(p.id)).filter(Boolean)}
+                onSelect={(tool) => {
+                    setIsMainDrawerOpened(true);
+                    openProcess(tool);
+                }}
+            />
 
             <Box position={"static"}>
                 <Tooltip placement="left" title={<Typography variant="caption">{isMainDrawerOpened ? "Hide" : "Show"} {APPLICATION_NAME} toolbar and panels</Typography>}>
