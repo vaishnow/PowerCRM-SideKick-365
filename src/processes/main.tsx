@@ -61,15 +61,16 @@ import { MessageType } from "../utils/types/Message";
 import { defaultToolList, getToolButton } from "./buttonList";
 
 export const MainScreen: React.FunctionComponent = () => {
-    const environment = useEnvironment();
-    const [environmentTheme, setEnvironmentTheme] = useState<TYPE_EnvironmentTheme>(defaultEnvironmentTheme);
+    const detectedEnvironment = useEnvironment();
+    const [environmentTheme, setEnvironmentTheme] = useState<TYPE_EnvironmentTheme | null>(null);
+    // Acting on the defaults before the stored settings arrive would clear an armed write block.
+    const environment = environmentTheme ? detectedEnvironment : null;
 
     useEffect(() => {
         const load = () => {
             MessageManager.sendMessage(MessageType.GETCONFIGURATION, {
                 key: STORAGE_EnvironmentTheme
             }).then(function (response: TYPE_EnvironmentTheme | null) {
-                if (!response) return;
                 setEnvironmentTheme({ ...defaultEnvironmentTheme, ...response });
             });
         };
@@ -81,7 +82,7 @@ export const MainScreen: React.FunctionComponent = () => {
     }, []);
 
     const environmentStyle = useMemo(
-        () => resolveEnvironmentStyle(environmentTheme, environment),
+        () => resolveEnvironmentStyle(environmentTheme ?? defaultEnvironmentTheme, environment),
         [environmentTheme, environment]
     );
 
