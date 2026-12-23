@@ -13,7 +13,7 @@ import Typography from "@mui/material/Typography";
 import { forwardRef, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { ProcessButton, type ProcessProps, type ProcessRef } from "../../utils/global/.processClass";
-import { useCurrentFormContext } from "../../utils/hooks/use/useCurrentFormContext";
+import { useFormContextDocument } from "../../utils/hooks/use/useFormContextDocument";
 import { RetrieveSystemForm } from "../../utils/hooks/XrmApi/RetrieveSystemForm";
 import { getLoadedFormVersion, getLoadedLibraries, parseFormXml } from "./utils";
 
@@ -26,17 +26,21 @@ class FormEventInspectorProcess extends ProcessButton {
 }
 
 const FormEventInspector = forwardRef<ProcessRef, ProcessProps>(function FormEventInspector(props: ProcessProps, ref) {
-    const formContext = useCurrentFormContext();
+    const { formContext, d365MainAndIframeUpdated } = useFormContextDocument();
 
-    const formId = useMemo(() => formContext?.ui?.formSelector?.getCurrentItem?.()?.getId?.(), [formContext]);
+    const formId = useMemo(
+        () => formContext?.ui?.formSelector?.getCurrentItem?.()?.getId?.(),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [formContext, d365MainAndIframeUpdated]
+    );
     const [systemForm, isFetching, refresh] = RetrieveSystemForm(formId);
 
     const [loadedLibraries, setLoadedLibraries] = useState<string[]>([]);
 
     useEffect(() => {
-        if (!formContext) return;
+        if (!formId) return;
         getLoadedLibraries().then(setLoadedLibraries, () => setLoadedLibraries([]));
-    }, [formContext]);
+    }, [formId]);
 
     const parsedForm = useMemo(() => (systemForm ? parseFormXml(systemForm.formxml) : null), [systemForm]);
 

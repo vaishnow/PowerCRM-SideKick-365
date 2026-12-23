@@ -1,3 +1,4 @@
+import { useSnackbar } from "notistack";
 import { useCallback, useEffect, useState } from "react";
 
 import { debugLog, formatId } from "../../global/common";
@@ -8,6 +9,7 @@ export function RetrieveSystemForm(formId: string | undefined): [SystemForm | nu
     const [data, setData] = useState<SystemForm | null>(null);
     const [isFetching, setIsFetching] = useState<boolean>(false);
     const [launchFlag, setLaunchFlag] = useState<boolean>(false);
+    const { enqueueSnackbar } = useSnackbar();
 
     const refresh = useCallback(() => {
         setLaunchFlag((prev) => !prev);
@@ -23,23 +25,33 @@ export function RetrieveSystemForm(formId: string | undefined): [SystemForm | nu
             return;
         }
 
+        let stale = false;
         async function fetchData() {
             const result = await Xrm.WebApi.online.retrieveRecord(
                 "systemform",
                 formatId(_formId!),
                 "?$select=name,formxml,versionnumber"
             );
+            if (stale) return;
             setData({
                 name: result["name"],
                 formxml: result["formxml"],
                 versionNumber: result["versionnumber"] ?? null
             });
-            setIsFetching(false);
         }
 
         setIsFetching(true);
-        fetchData();
-    }, [_formId, launchFlag]);
+        fetchData()
+            .catch((e) => {
+                if (!stale) enqueueSnackbar(`RetrieveSystemForm failed: ${e?.message ?? e}`, { variant: "error", preventDuplicate: true });
+            })
+            .finally(() => {
+                if (!stale) setIsFetching(false);
+            });
+        return () => {
+            stale = true;
+        };
+    }, [_formId, launchFlag, enqueueSnackbar]);
 
     return [data, isFetching, refresh];
 }
