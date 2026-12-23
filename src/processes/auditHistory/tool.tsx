@@ -1,4 +1,5 @@
 import CancelIcon from "@mui/icons-material/Cancel";
+import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import FullscreenIcon from "@mui/icons-material/Fullscreen";
@@ -7,9 +8,21 @@ import Autocomplete from "@mui/material/Autocomplete";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
+import Dialog from "@mui/material/Dialog";
+import DialogActions from "@mui/material/DialogActions";
+import DialogContent from "@mui/material/DialogContent";
+import DialogTitle from "@mui/material/DialogTitle";
 import Stack from "@mui/material/Stack";
+import Table from "@mui/material/Table";
+import TableBody from "@mui/material/TableBody";
+import TableCell from "@mui/material/TableCell";
+import TableHead from "@mui/material/TableHead";
+import TableRow from "@mui/material/TableRow";
 import IconButton from "@mui/material/IconButton";
 import Link from "@mui/material/Link";
+import Checkbox from "@mui/material/Checkbox";
+import FormControlLabel from "@mui/material/FormControlLabel";
+import Menu from "@mui/material/Menu";
 import MenuItem from "@mui/material/MenuItem";
 import TextField from "@mui/material/TextField";
 import ToggleButton from "@mui/material/ToggleButton";
@@ -17,6 +30,7 @@ import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import Typography from "@mui/material/Typography";
 import { alpha, type SxProps, type Theme } from "@mui/material/styles";
 import { DataGrid, gridClasses, type GridColDef } from "@mui/x-data-grid";
+import { SnackbarProvider } from "notistack";
 import { DateTimePicker, LocalizationProvider } from "@mui/x-date-pickers";
 import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
 import dayjs, { type Dayjs } from "dayjs";
@@ -30,7 +44,11 @@ import { CustomLoadingOverlay, CustomNoRowsOverlay } from "../../utils/component
 import { ProcessButton, type ProcessProps, type ProcessRef } from "../../utils/global/.processClass";
 import { getCurrentDynamics365DateTimeFormat, getRecordUrl } from "../../utils/global/common";
 import { PROJECT_PREFIX } from "../../utils/global/var";
+import useCopyWithSnack from "../../utils/hooks/use/useCopyWithSnack";
 import { useCurrentRecord } from "../../utils/hooks/use/useCurrentRecord";
+import { RetrieveRecordLookups } from "../../utils/hooks/XrmApi/RetrieveRecordLookups";
+import { RetrieveRelationShipOneToMany } from "../../utils/hooks/XrmApi/RetrieveRelationShipOneToMany";
+import { RetrieveSetName } from "../../utils/hooks/XrmApi/RetrieveSetName";
 import { type AuditRow, type AuditSource } from "../../utils/types/AuditHistory";
 import {
     AUDIT_PAGE_SIZE_DEFAULT,
@@ -105,6 +123,164 @@ function ChangedValueCell(props: { label: string; entityName: string; recordId: 
 }
 
 /**
+ * Wraps any cell: narrow columns cut the text, so the full text shows on hover, and a copy button
+ * appears with it.
+ */
+function CopyableCell(props: { text: string; children: React.ReactNode }) {
+    const { text, children } = props;
+    const copy = useCopyWithSnack();
+
+    return (
+        <Stack
+            direction="row"
+            width="100%"
+            minWidth={0}
+            title={text}
+            sx={{ "&:hover .audit-copy": { visibility: "visible" } }}>
+            <Box flexGrow={1} minWidth={0} overflow="hidden">
+                {children}
+            </Box>
+            {text && (
+                <IconButton
+                    className="audit-copy"
+                    size="small"
+                    title="Copy"
+                    sx={{ visibility: "hidden", p: 0, ml: 0.5 }}
+                    onClick={(event) => {
+                        event.stopPropagation();
+                        copy(text);
+                    }}>
+                    {/* Inline cursor: the host page stylesheet wins over the button's own. */}
+                    <ContentCopyIcon sx={{ fontSize: 14 }} style={{ cursor: "pointer" }} />
+                </IconButton>
+            )}
+        </Stack>
+    );
+}
+
+/** An old or new value in the detail dialog: wraps instead of cutting, a lookup opens its record. */
+function DetailValue(props: { label: string; entityName: string; recordId: string }) {
+    const { label, entityName, recordId } = props;
+
+    if (!entityName || !recordId) {
+        return <>{label}</>;
+    }
+
+    return (
+        <Link href={getRecordUrl(entityName, recordId)} target="_blank" rel="noopener noreferrer" underline="hover">
+            {label}
+        </Link>
+    );
+}
+
+/**
+ * One audit record on its own, as the out of the box audit detail shows it: who, when and what,
+ * then every field it changed. The rows are the grid rows sharing one audit id.
+ */
+function AuditDetailDialog(props: {
+    rows: AuditRow[];
+    formatDate: (value: Date) => string;
+    attributeLabel: (row: AuditRow) => string;
+    onClose: () => void;
+}) {
+    const { rows, formatDate, attributeLabel, onClose } = props;
+    const event = rows[0];
+
+    return (
+        <Dialog open={!!event} onClose={onClose} maxWidth="md" fullWidth>
+            {event && (
+                <>
+                    <DialogTitle>Audit Detail</DialogTitle>
+                    <DialogContent dividers>
+                        <Table size="small" sx={{ mb: 2, "& td": { border: 0, py: 0.25 } }}>
+                            <TableBody>
+                                {[
+                                    ["Changed Date", formatDate(event.date)],
+                                    [
+                                        "Changed By",
+                                        <DetailValue label={event.user} entityName="systemuser" recordId={event.userId} />
+                                    ],
+                                    ["Event", event.action],
+                                    ["Operation", event.operation],
+                                    [
+                                        "Record",
+                                        <DetailValue
+                                            label={`${event.sourceEntityName} ${event.sourceRecordId}`}
+                                            entityName={event.sourceEntityName}
+                                            recordId={event.sourceRecordId}
+                                        />
+                                    ],
+                                    ...(event.callingUser
+                                        ? [
+                                              [
+                                                  "Calling User",
+                                                  <DetailValue
+                                                      label={event.callingUser}
+                                                      entityName="systemuser"
+                                                      recordId={event.callingUserId}
+                                                  />
+                                              ]
+                                          ]
+                                        : [])
+                                ].map(([label, value]) => (
+                                    <TableRow key={label as string}>
+                                        <TableCell sx={{ width: 140, fontWeight: "bold" }}>{label}</TableCell>
+                                        <TableCell>{value}</TableCell>
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                        </Table>
+                        {event.attribute ? (
+                            <Table size="small" sx={{ "& td": { wordBreak: "break-word", verticalAlign: "top" } }}>
+                                <TableHead>
+                                    <TableRow>
+                                        <TableCell sx={{ fontWeight: "bold" }}>Field Name</TableCell>
+                                        <TableCell sx={{ fontWeight: "bold" }}>Old Value</TableCell>
+                                        <TableCell sx={{ fontWeight: "bold" }}>New Value</TableCell>
+                                    </TableRow>
+                                </TableHead>
+                                <TableBody>
+                                    {rows.map((row) => (
+                                        <TableRow key={row.id}>
+                                            <TableCell sx={{ width: "25%" }}>{attributeLabel(row)}</TableCell>
+                                            <TableCell>
+                                                <DetailValue label={row.oldValue} entityName={row.oldEntity} recordId={row.oldId} />
+                                            </TableCell>
+                                            <TableCell>
+                                                <DetailValue label={row.newValue} entityName={row.newEntity} recordId={row.newId} />
+                                            </TableCell>
+                                        </TableRow>
+                                    ))}
+                                </TableBody>
+                            </Table>
+                        ) : (
+                            <Typography variant="body2">This event changed no field.</Typography>
+                        )}
+                    </DialogContent>
+                    <DialogActions>
+                        <Button onClick={onClose}>Close</Button>
+                    </DialogActions>
+                </>
+            )}
+        </Dialog>
+    );
+}
+
+/** Every column renders through CopyableCell, around its own renderCell or plain text. */
+const withCopy = (column: GridColDef): GridColDef => ({
+    ...column,
+    renderCell: (params) => (
+        <CopyableCell text={String(params.formattedValue ?? "")}>
+            {column.renderCell?.(params) ?? (
+                <Typography variant="body2" noWrap>
+                    {params.formattedValue}
+                </Typography>
+            )}
+        </CopyableCell>
+    )
+});
+
+/**
  * Event level cells are merged down the attribute rows of one audit record. Spanning on the audit
  * id rather than the displayed value keeps two consecutive events apart even when the same user
  * ran the same action twice, while sorting and filtering still see the real value.
@@ -118,13 +294,21 @@ const spanByEvent = (value: any, row: AuditRow) => row.auditid;
 const spanNever = (value: any, row: AuditRow) => row.id;
 
 /** Row tints telling the sources apart, in the order they were added. */
-const SOURCE_TINTS = ["#1976d2", "#2e7d32", "#ed6c02", "#9c27b0", "#0288d1", "#d32f2f"];
+// Six hues kept far apart on the wheel, so neighbouring sources never read as the same colour.
+const SOURCE_TINTS = ["#d32f2f", "#ed6c02", "#2e7d32", "#0097a7", "#1976d2", "#9c27b0"];
 
-/** One row class per tint, set by getRowClassName. */
+/**
+ * One row class per tint, set by getRowClassName. The solid left stripe does the identifying -
+ * a wash alone has to stay too faint to keep the text readable to be noticed at a glance.
+ */
 const SOURCE_ROWS_SX: Record<string, object> = Object.fromEntries(
     SOURCE_TINTS.map((tint, index) => [
         `& .audit-source-${index}`,
-        { bgcolor: alpha(tint, 0.08), "&:hover": { bgcolor: alpha(tint, 0.16) } }
+        {
+            boxShadow: `inset 4px 0 0 ${tint}`,
+            bgcolor: alpha(tint, 0.13),
+            "&:hover": { bgcolor: alpha(tint, 0.24) }
+        }
     ])
 );
 
@@ -227,6 +411,24 @@ const AuditHistory = forwardRef<ProcessRef, ProcessProps>(function AuditHistory(
     // Records added to view together. The one in the search bar is viewed with them until added
     // itself, so the single record flow stays as it was.
     const [addedSources, setAddedSources] = useState<AuditSource[]>([]);
+
+    // Shortcuts off the record open in the form, not the staged search selection.
+    const currentSetName = RetrieveSetName(currentEntityName ?? "");
+    const [recordLookups, isFetchingLookups] = RetrieveRecordLookups(currentSetName, currentRecordId);
+    const [relatedAnchor, setRelatedAnchor] = useState<null | HTMLElement>(null);
+
+    const [oneToMany] = RetrieveRelationShipOneToMany(currentEntityName ?? "");
+    const [relatedOnly, setRelatedOnly] = useState<boolean>(true);
+    // Lookups on the searched entity that point back at the current record. Several can exist,
+    // e.g. a primary and a secondary contact on the same table.
+    const relatedFilter = useMemo(() => {
+        if (!entityName || !currentRecordId) return undefined;
+        const attributes = oneToMany
+            .filter((relationship) => relationship.ReferencingEntity === entityName)
+            .map((relationship) => relationship.ReferencingAttribute);
+        if (!attributes.length) return undefined;
+        return attributes.map((attribute) => `_${attribute}_value eq ${currentRecordId}`).join(" or ");
+    }, [oneToMany, entityName, currentRecordId]);
     const isSelectedAdded = addedSources.some((added) => sourceKey(added) === `${entityName}|${recordId}`);
     const sources = useMemo(
         () => (entityName && recordId && !isSelectedAdded ? [...addedSources, { entityName, recordId }] : addedSources),
@@ -262,8 +464,10 @@ const AuditHistory = forwardRef<ProcessRef, ProcessProps>(function AuditHistory(
 
     const [isFullScreen, setIsFullScreen] = useState<boolean>(false);
     const [showDisplayNames, setShowDisplayNames] = useState<boolean>(false);
+    const [appTimeZone, setAppTimeZone] = useState<boolean>(true);
 
     const dateTimeFormat = useMemo(() => getCurrentDynamics365DateTimeFormat(), []);
+    const appOffset = useMemo(() => Xrm.Utility.getGlobalContext().userSettings.getTimeZoneOffsetMinutes(), []);
 
     const displayNames = RetrieveEntitiesAttributesDisplayName(
         showDisplayNames
@@ -293,6 +497,25 @@ const AuditHistory = forwardRef<ProcessRef, ProcessProps>(function AuditHistory(
         return labels;
     }, [rows, attributeLabel]);
 
+    // dayjs renders a Date in the browser zone, so landing on the D365 wall clock means moving the
+    // instant by both offsets.
+    // shortcut: getTimeZoneOffsetMinutes is the offset now, so rows from before a daylight-saving
+    // change render an hour off. Upgrade to the createdon FormattedValue if that starts to matter.
+    const formatDate = useCallback(
+        (value: Date) =>
+            value &&
+            dayjs(
+                appTimeZone ? new Date(value.getTime() + (appOffset + value.getTimezoneOffset()) * 60000) : value
+            ).format(dateTimeFormat.ShortDateTimeSecondsPattern),
+        [dateTimeFormat, appTimeZone, appOffset]
+    );
+
+    const [detailAuditId, setDetailAuditId] = useState<string | null>(null);
+    const detailRows = useMemo(
+        () => (detailAuditId ? rows.filter((row) => row.auditid === detailAuditId) : []),
+        [rows, detailAuditId]
+    );
+
     const columns = useMemo<GridColDef[]>(
         () =>
             COLUMNS.map((column) => {
@@ -300,16 +523,15 @@ const AuditHistory = forwardRef<ProcessRef, ProcessProps>(function AuditHistory(
                     return {
                         ...column,
                         width: dateTimeFormat.is12hours ? 170 : 150,
-                        valueFormatter: (value: Date) =>
-                            value && dayjs(value).format(dateTimeFormat.ShortDateTimeSecondsPattern)
+                        valueFormatter: formatDate
                     };
                 }
                 if (column.field === "attribute") {
                     return { ...column, valueGetter: (value: string, row: AuditRow) => attributeLabel(row) };
                 }
                 return column;
-            }),
-        [dateTimeFormat, attributeLabel]
+            }).map(withCopy),
+        [dateTimeFormat, attributeLabel, formatDate]
     );
 
     const sourceIndexes = useMemo(
@@ -340,14 +562,27 @@ const AuditHistory = forwardRef<ProcessRef, ProcessProps>(function AuditHistory(
 
     return (
         <LocalizationProvider dateAdapter={AdapterDayjs}>
+            <SnackbarProvider dense maxSnack={3}>
             <Stack
                 direction="column"
                 width="100%"
                 height="100%"
                 // Fixed rather than a dialog: the grid is not remounted, so its state survives.
+                // The panel drawer is its own stacking context, so no z-index lifts this over the
+                // extension's tool list: the 47px strip it takes on the right is left uncovered.
                 sx={
                     isFullScreen
-                        ? { position: "fixed", inset: 0, zIndex: 1300, bgcolor: "background.paper" }
+                        ? {
+                              position: "fixed",
+                              top: 0,
+                              left: 0,
+                              bottom: 0,
+                              right: 47,
+                              // Overrides width="100%", which would push the right side under that strip.
+                              width: "auto",
+                              zIndex: 1300,
+                              bgcolor: "background.paper"
+                          }
                         : undefined
                 }>
                 <Stack direction="column" p={1} spacing={0.5}>
@@ -358,6 +593,7 @@ const AuditHistory = forwardRef<ProcessRef, ProcessProps>(function AuditHistory(
                             recordIds={recordIds}
                             setRecordIds={setRecordIds}
                             reset={reset}
+                            extraFilter={relatedOnly ? relatedFilter : undefined}
                         />
                         <Button
                             variant="outlined"
@@ -366,6 +602,41 @@ const AuditHistory = forwardRef<ProcessRef, ProcessProps>(function AuditHistory(
                             onClick={() => setAddedSources((previous) => [...previous, { entityName, recordId }])}>
                             Add
                         </Button>
+                        <Button
+                            variant="outlined"
+                            title="Add a record this one links to"
+                            disabled={isFetchingLookups || !recordLookups.length}
+                            onClick={(event) => setRelatedAnchor(event.currentTarget)}>
+                            Related
+                        </Button>
+                        <Menu
+                            anchorEl={relatedAnchor}
+                            open={!!relatedAnchor}
+                            onClose={() => setRelatedAnchor(null)}>
+                            {recordLookups.map((lookup) => {
+                                const added = sources.some(
+                                    (source) => sourceKey(source) === `${lookup.entityName}|${lookup.recordId}`
+                                );
+                                return (
+                                    <MenuItem
+                                        key={lookup.attribute}
+                                        disabled={added}
+                                        title={`${lookup.entityName} ${lookup.recordId}`}
+                                        onClick={() => {
+                                            setAddedSources((previous) => [
+                                                ...previous,
+                                                { entityName: lookup.entityName, recordId: lookup.recordId }
+                                            ]);
+                                            setRelatedAnchor(null);
+                                        }}>
+                                        <Typography variant="body2" sx={{ opacity: 0.75, mr: 1 }}>
+                                            {lookup.attribute}
+                                        </Typography>
+                                        <Typography variant="body2">{lookup.name}</Typography>
+                                    </MenuItem>
+                                );
+                            })}
+                        </Menu>
                         <IconButton
                             size="small"
                             title={isFullScreen ? "Exit full screen" : "Full screen"}
@@ -386,7 +657,11 @@ const AuditHistory = forwardRef<ProcessRef, ProcessProps>(function AuditHistory(
                                             isAdded ? "" : " (selected, not added yet)"
                                         }`}
                                         variant={isAdded ? "filled" : "outlined"}
-                                        sx={{ bgcolor: alpha(SOURCE_TINTS[index % SOURCE_TINTS.length], 0.16) }}
+                                        sx={{
+                                            bgcolor: alpha(SOURCE_TINTS[index % SOURCE_TINTS.length], 0.24),
+                                            boxShadow: `inset 4px 0 0 ${SOURCE_TINTS[index % SOURCE_TINTS.length]}`,
+                                            pl: 0.5
+                                        }}
                                         deleteIcon={<CancelIcon style={{ cursor: "pointer" }} />}
                                         onDelete={
                                             isAdded
@@ -423,6 +698,20 @@ const AuditHistory = forwardRef<ProcessRef, ProcessProps>(function AuditHistory(
                                 <TextField {...params} placeholder={fields.length ? "" : "All fields"} />
                             )}
                         />
+                        {relatedFilter && (
+                            <FormControlLabel
+                                control={
+                                    <Checkbox
+                                        size="small"
+                                        checked={relatedOnly}
+                                        onChange={(event) => setRelatedOnly(event.target.checked)}
+                                    />
+                                }
+                                label={<Typography variant="caption">Related only</Typography>}
+                                title="List only records linking to the record open in the form"
+                                sx={{ whiteSpace: "nowrap", mr: 0 }}
+                            />
+                        )}
                         <ToggleButtonGroup
                             exclusive
                             size="small"
@@ -433,6 +722,18 @@ const AuditHistory = forwardRef<ProcessRef, ProcessProps>(function AuditHistory(
                             </ToggleButton>
                             <ToggleButton value={true} title="Display names">
                                 Display
+                            </ToggleButton>
+                        </ToggleButtonGroup>
+                        <ToggleButtonGroup
+                            exclusive
+                            size="small"
+                            value={appTimeZone}
+                            onChange={(event, value) => value !== null && setAppTimeZone(value)}>
+                            <ToggleButton value={true} title="Times in the Dynamics 365 user time zone, as the app shows them">
+                                App
+                            </ToggleButton>
+                            <ToggleButton value={false} title="Times in this machine's time zone">
+                                Local
                             </ToggleButton>
                         </ToggleButtonGroup>
                         <ButtonLinearProgress
@@ -520,10 +821,19 @@ const AuditHistory = forwardRef<ProcessRef, ProcessProps>(function AuditHistory(
                         columns={columns}
                         getRowId={(row) => row.id}
                         loading={isFetching}
-                        initialState={{ columns: { columnVisibilityModel: HIDDEN_COLUMNS } }}
+                        initialState={{
+                            columns: { columnVisibilityModel: HIDDEN_COLUMNS },
+                            pagination: { paginationModel: { pageSize: -1 } }
+                        }}
                         rowHeight={32}
                         columnHeaderHeight={36}
                         disableRowSelectionOnClick
+                        // Links and the copy button act on their own.
+                        onRowClick={(params, event) => {
+                            if (!(event.target as HTMLElement).closest("a, button")) {
+                                setDetailAuditId(params.row.auditid);
+                            }
+                        }}
                         hideFooter
                         unstable_rowSpanning
                         getRowClassName={(params) =>
@@ -531,6 +841,7 @@ const AuditHistory = forwardRef<ProcessRef, ProcessProps>(function AuditHistory(
                         }
                         sx={{
                             [`& .${gridClasses.cell}`]: { display: "flex", alignItems: "flex-start", pt: "6px" },
+                            [`& .${gridClasses.row}`]: { cursor: "pointer" },
                             ...SOURCE_ROWS_SX
                         }}
                         slots={{
@@ -539,7 +850,14 @@ const AuditHistory = forwardRef<ProcessRef, ProcessProps>(function AuditHistory(
                         }}
                     />
                 </Box>
+                <AuditDetailDialog
+                    rows={detailRows}
+                    formatDate={formatDate}
+                    attributeLabel={attributeLabel}
+                    onClose={() => setDetailAuditId(null)}
+                />
             </Stack>
+            </SnackbarProvider>
         </LocalizationProvider>
     );
 });

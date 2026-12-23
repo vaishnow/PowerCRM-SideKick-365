@@ -1,4 +1,5 @@
 import type { GridSortModel } from '@mui/x-data-grid'
+import { useSnackbar } from 'notistack'
 import { useState, useEffect, useMemo } from 'react'
 import { debugLog } from '../../global/common'
 import { RetrievePrimaryIdAttribute } from './RetrievePrimaryIdAttribute'
@@ -10,10 +11,11 @@ const filterString = (filter: string | undefined) => (filter && filter !== '' ? 
 const orderbyString = (orderby: string | undefined) => (orderby && orderby !== '' ? "&$orderby=" + orderby : "")
 const guidregex = /^[{]?[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}[}]?$/
 
-export function RetrieveAllRecordsByPage(entityname: string, select: string[], page: number, pageSize: number = 100, filter?: string, orderBy?: GridSortModel): [any[], boolean] {
+export function RetrieveAllRecordsByPage(entityname: string, select: string[], page: number, pageSize: number = 100, filter?: string, orderBy?: GridSortModel, extraFilter?: string): [any[], boolean] {
 
     const [data, setData] = useState<any[]>([])
     const [isFetching, setFetching] = useState<boolean>(false)
+    const { enqueueSnackbar } = useSnackbar()
 
     const primaryNameLogicalName = RetrievePrimaryNameAttribute(entityname)
     const idAttribute = RetrievePrimaryIdAttribute(entityname)
@@ -30,6 +32,9 @@ export function RetrieveAllRecordsByPage(entityname: string, select: string[], p
             return "contains(" + primaryNameLogicalName + ",'" + encodeURIComponent(filter).replace(/'/g, "''") + "')"
     }, [primaryNameLogicalName, filter, idAttribute])
     
+    // `filter` is search text turned into contains(primaryname,...); this one is raw OData.
+    const _extraFilter = extraFilter
+
     const _orderBy = useMemo(() => {
         return orderBy?.map(item => {
             return item.field + " " + item.sort
@@ -38,27 +43,37 @@ export function RetrieveAllRecordsByPage(entityname: string, select: string[], p
 
     useEffect(() => {
 
-        if (!_entityname || !_select || _select.length === 0) return;
+        if (!_entityname || !_select || _select.length === 0) {
+            setFetching(false)
+            return;
+        }
+
+        let stale = false;
 
         async function fetchData() {
             debugLog("RetrieveAllRecordsByPage");
 
+            const combinedFilter = [_filter, _extraFilter].filter(Boolean).map(f => `(${f})`).join(" and ")
+
             const options: string =
                 "?$select=" + _select +
-                (_filter ? filterString(_filter) : '') +
+                (combinedFilter ? filterString(combinedFilter) : '') +
                 orderbyString(_orderBy) +
                 skiptokenString(_page + 1)
 
             const result = await Xrm.WebApi.online.retrieveMultipleRecords(_entityname, options, _pageSize);
 
+            if (stale) return;
             setData(result.entities)
-            setFetching(false)
         }
         setData([])
         setFetching(true)
-        fetchData();
+        fetchData()
+            .catch((e) => { if (!stale) enqueueSnackbar(`RetrieveAllRecordsByPage failed: ${e?.message ?? e}`, { variant: 'error', preventDuplicate: true }); })
+            .finally(() => { if (!stale) setFetching(false); });
 
-    }, [_select, _page, _pageSize, _filter, _orderBy, _entityname]);
+        return () => { stale = true; };
+    }, [_select, _page, _pageSize, _filter, _extraFilter, _orderBy, _entityname, enqueueSnackbar]);
 
     useEffect(() => {
         setData([])
