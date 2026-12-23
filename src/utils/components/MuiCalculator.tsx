@@ -56,7 +56,7 @@ const MuiCalculator: React.FunctionComponent<MuiCalculatorProps> = (props: MuiCa
     const [lastinput, setLastinput] = useState<number | Action | null>(null);
     const [currentAction, setCurrentAction] = useState<ActionStorage>(null);
     const [equalAction, setEqualAction] = useState<ActionStorage>(null);
-    const [output, setOutput] = useState<string | null>(value ? '' + value : null);
+    const [output, setOutput] = useState<string | null>(value != null ? '' + value : null);
 
     const [exceedMax, setExceedMax] = useState<boolean>(false);
     const [exceedMin, setExceedMin] = useState<boolean>(false);
@@ -109,7 +109,7 @@ const MuiCalculator: React.FunctionComponent<MuiCalculatorProps> = (props: MuiCa
                     break;
                 case Action.Equ:
                     setCurrentAction(null);
-                    if (!equalAction && currentAction?.valueLeft) {
+                    if (!equalAction && currentAction && currentAction.valueLeft !== null) {
                         let newEqualAction: ActionStorage = { action: currentAction.action, valueLeft: currentAction.valueLeft, valueRight: Number(output) };
                         setEqualAction(newEqualAction);
                         applyActionStorage(newEqualAction);
@@ -148,14 +148,14 @@ const MuiCalculator: React.FunctionComponent<MuiCalculatorProps> = (props: MuiCa
         }
         if (input !== null && input < 10) {
             if (lastInputIsFunction()) {
-                setOutput(input ? '' + input : null);
+                setOutput('' + input);
             }
             else {
                 setOutput((output ? output : '') + input);
             }
         }
 
-        if (input)
+        if (input !== null)
             setLastinput(input);
 
         setTimeout(() => {
@@ -183,7 +183,7 @@ const MuiCalculator: React.FunctionComponent<MuiCalculatorProps> = (props: MuiCa
     }, [input]);
 
     useEffect(() => {
-        setOutput(value ? '' + value : null);
+        setOutput(value != null ? '' + value : null);
     }, [value])
 
 
