@@ -574,12 +574,15 @@ const AuditHistory = forwardRef<ProcessRef, ProcessProps>(function AuditHistory(
                     isFullScreen
                         ? {
                               position: "fixed",
-                              top: 0,
+                              // Same area as a 100% wide panel: the Dynamics header would cover the buttons above this.
+                              top: "3.43rem",
                               left: 0,
                               bottom: 0,
                               right: 47,
-                              // Overrides width="100%", which would push the right side under that strip.
+                              // Overrides width and height "100%", which would push the right side under that strip
+                              // and the bottom out of the window.
                               width: "auto",
+                              height: "auto",
                               zIndex: 1300,
                               bgcolor: "background.paper"
                           }
