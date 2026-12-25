@@ -1,4 +1,3 @@
-import { unstable_ClassNameGenerator as ClassNameGenerator } from "@mui/material/className";
 import type { PlasmoCSConfig, PlasmoCSUIJSXContainer, PlasmoRender } from "plasmo";
 import { createRoot } from "react-dom/client";
 
@@ -55,7 +54,5 @@ export const render: PlasmoRender<PlasmoCSUIJSXContainer> = async ({
     });
     root.render(<MainScreen />);
 };
-
-ClassNameGenerator.configure((componentName) => `${PROJECT_PREFIX}${componentName.replace("Mui", "")}`);
 
 export default () => null;

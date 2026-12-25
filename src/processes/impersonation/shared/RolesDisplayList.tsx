@@ -5,7 +5,8 @@ import Typography from "@mui/material/Typography";
 import React from "react";
 import OpenRecordButton from "~utils/components/OpenRecordButton";
 import type { ActiveUser } from "~utils/types/ActiveUser";
-import type { TeamsSecurityRole } from "~utils/types/SecurityRole";
+
+import { groupRoles, roleSource } from "../../userSecurity/privileges";
 
 interface RolesDisplayListProps {
     user: ActiveUser;
@@ -24,14 +25,27 @@ const RolesDisplayList = React.memo((props: RolesDisplayListProps) => {
                 </>
             }
             sx={{ fontSize: "1.15em" }}>
-            {user.securityRoles.map((s) => (
+            {groupRoles(user).map((role) => (
                 <ListItem
-                    key={s.roleid}
+                    key={role.id}
                     sx={{ display: "list-item", pt: 0, pb: 0 }}
                     secondaryAction={
-                        interactive && <OpenRecordButton entityName="role" recordId={s.roleid} tooltip="Open role" />
+                        interactive && (
+                            <OpenRecordButton entityName="role" recordId={role.roleids[0]} tooltip="Open role" />
+                        )
                     }>
-                    <ListItemText primary={s.name} />
+                    <ListItemText
+                        primary={
+                            <>
+                                {role.name}{" "}
+                                {role.teams.length > 0 && (
+                                    <Typography sx={{ opacity: 0.75 }} variant="caption">
+                                        ({roleSource(role)})
+                                    </Typography>
+                                )}
+                            </>
+                        }
+                    />
                 </ListItem>
             ))}
             {!user.teamsRoles && (
@@ -39,61 +53,6 @@ const RolesDisplayList = React.memo((props: RolesDisplayListProps) => {
                     <ListItemText primary={<i>Fetching teams security roles...</i>} />
                 </ListItem>
             )}
-            {user.teamsRoles &&
-                Object.values(
-                    user.teamsRoles.reduce((result: { [key: string]: TeamsSecurityRole[] }, currentItem) => {
-                        // Retrieve attribute value to group by
-                        const groupKey = currentItem["teamid"];
-                        // Initialize the group if not existing
-                        if (!result[groupKey]) {
-                            result[groupKey] = [];
-                        }
-                        // Add element to group
-                        result[groupKey].push(currentItem);
-                        return result;
-                    }, {})
-                ).map((roles) => {
-                    return (
-                        <>
-                            {roles.map((r) => (
-                                <ListItem
-                                    key={`${r.teamid}_${r.roleid}`}
-                                    sx={{ display: "list-item", pt: 0, pb: 0 }}
-                                    secondaryAction={
-                                        interactive && (
-                                            <>
-                                                <OpenRecordButton
-                                                    entityName="role"
-                                                    recordId={r.roleid}
-                                                    tooltip="Open role"
-                                                />
-                                                <OpenRecordButton
-                                                    entityName="team"
-                                                    recordId={r.teamid}
-                                                    tooltip={`Open team ${r.teamname}`}
-                                                />
-                                            </>
-                                        )
-                                    }>
-                                    <ListItemText
-                                        primary={
-                                            <>
-                                                {r.name}{" "}
-                                                <Typography sx={{ opacity: 0.75 }} variant="caption">
-                                                    (team{" "}
-                                                    <b>
-                                                        <i>{roles[0]?.teamname}</i>
-                                                    </b>{" "}
-                                                    inheritance)
-                                                </Typography>
-                                            </>
-                                        }
-                                    />
-                                </ListItem>
-                            ))}
-                        </>
-                    );
-                })}
         </List>
     );
 });

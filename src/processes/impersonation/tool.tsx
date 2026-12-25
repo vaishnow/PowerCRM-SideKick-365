@@ -64,7 +64,7 @@ class ImpersonationProcess extends ProcessButton {
                 if (currentAzureIdOrUserId) {
                     const result = await Xrm.WebApi.online.retrieveMultipleRecords(
                         "systemuser",
-                        `?$select=systemuserid,fullname&$filter=(systemuserid eq ${currentAzureIdOrUserId} or azureactivedirectoryobjectid eq ${currentAzureIdOrUserId})&$expand=systemuserroles_association($select=roleid,name,roleidunique),teammembership_association($select=teamid,name)`
+                        `?$select=systemuserid,fullname&$filter=(systemuserid eq ${currentAzureIdOrUserId} or azureactivedirectoryobjectid eq ${currentAzureIdOrUserId})&$expand=systemuserroles_association($select=roleid,name,roleidunique,_parentrootroleid_value),teammembership_association($select=teamid,name)`
                     );
                     if (result.entities.length > 0) {
                         const user: ActiveUser = await ConvertToActiveUserObject(result.entities[0]);

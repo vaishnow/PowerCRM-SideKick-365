@@ -29,7 +29,7 @@ export function RetrieveUserWithRolesAndTeams(systemuserid: string | null): [Use
             const record = await Xrm.WebApi.online.retrieveRecord("systemuser", formatId(systemuserid),
                 "?$select=systemuserid,fullname,internalemailaddress,domainname,azureactivedirectoryobjectid," +
                 "entityimage_url,accessmode,applicationid,isdisabled,islicensed,_businessunitid_value" +
-                "&$expand=systemuserroles_association($select=roleid,name,roleidunique)," +
+                "&$expand=systemuserroles_association($select=roleid,name,roleidunique,_parentrootroleid_value)," +
                 "teammembership_association($select=teamid,name)");
 
             const user = await ConvertToActiveUserObject(record);
