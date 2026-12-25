@@ -44,6 +44,8 @@ function UserSettings(props: { userId: string; isSelf: boolean }) {
     const { enqueueSnackbar, closeSnackbar } = useSnackbar();
 
     const { dict: changes, keys: changedKeys, setValue, setDict } = useDictionnary<any>({});
+    // settings is not fetched again after a save, so keep what was written on top of it.
+    const [saved, setSaved] = useState<{ [field: string]: any }>({});
 
     const [settings, isSettingsFetching] = RetrieveAttributes("usersettings", userId, SETTINGS_FIELDS);
 
@@ -76,11 +78,12 @@ function UserSettings(props: { userId: string; isSelf: boolean }) {
     // Drop pending edits when another user is selected, so a value typed for yourself is never written to them.
     useEffect(() => {
         setDict({});
+        setSaved({});
     }, [userId, setDict]);
 
     const valueOf = useCallback(
-        (field: string) => changes[field] ?? settings[field] ?? "",
-        [changes, settings]
+        (field: string) => changes[field] ?? saved[field] ?? settings[field] ?? "",
+        [changes, saved, settings]
     );
 
     const pagingOptions = useMemo(() => {
@@ -113,6 +116,7 @@ function UserSettings(props: { userId: string; isSelf: boolean }) {
         Xrm.WebApi.online.updateRecord("usersettings", userId, changes).then(
             function success(_result) {
                 Xrm.Utility.closeProgressIndicator();
+                setSaved((previous) => ({ ...previous, ...changes }));
                 setDict({});
                 enqueueSnackbar("Personal settings updated.", {
                     variant: "success",

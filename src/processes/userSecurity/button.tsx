@@ -14,9 +14,9 @@ class UserSecurityButton extends ToolPanelButton {
                 </Typography>
                 <Typography>
                     This tool shows the <b>details</b>, <b>security roles</b>, <b>team memberships</b> and{" "}
-                    <b>effective privileges</b> of a user.
+                    <b>effective privileges</b> of a user, with the role or team granting each one.
                 </Typography>
-                <Typography>It opens on the current user, and any other user can be selected.</Typography>
+                <Typography>It opens on the current user, and any other user can be selected or compared.</Typography>
                 <Typography>
                     Your own <b>personal settings</b> can be changed from here, and the user record can be opened.
                 </Typography>

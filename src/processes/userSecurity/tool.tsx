@@ -1,19 +1,33 @@
+import ContentCopyIcon from "@mui/icons-material/ContentCopy";
+import ExpandLessIcon from "@mui/icons-material/ExpandLess";
+import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
-import Autocomplete from "@mui/material/Autocomplete";
+import PersonIcon from "@mui/icons-material/Person";
 import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
+import Collapse from "@mui/material/Collapse";
 import Divider from "@mui/material/Divider";
+import IconButton from "@mui/material/IconButton";
 import List from "@mui/material/List";
 import ListItem from "@mui/material/ListItem";
 import ListItemText from "@mui/material/ListItemText";
 import Stack from "@mui/material/Stack";
 import Tab, { tabClasses } from "@mui/material/Tab";
 import Tabs from "@mui/material/Tabs";
-import TextField from "@mui/material/TextField";
+import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
-import { DataGrid, type GridColDef, gridClasses } from "@mui/x-data-grid";
+import {
+    DataGrid,
+    gridClasses,
+    type GridColDef,
+    gridFilteredSortedRowEntriesSelector,
+    GridToolbarContainer,
+    GridToolbarExport,
+    GridToolbarFilterButton,
+    useGridApiContext
+} from "@mui/x-data-grid";
 import { SnackbarProvider } from "notistack";
 import { forwardRef, useCallback, useMemo, useState } from "react";
-import { useDebounceValue } from "usehooks-ts";
 
 import RolesDisplayList from "../../processes/impersonation/shared/RolesDisplayList";
 import AvatarColor from "../../utils/components/AvatarColor";
@@ -25,10 +39,15 @@ import TooltipInfo from "../../utils/components/TooltipInfo";
 import TypographyCopy from "../../utils/components/TypographyCopy";
 import { ProcessButton, type ProcessProps, type ProcessRef } from "../../utils/global/.processClass";
 import { formatId, getBapEnvironmentId } from "../../utils/global/common";
-import UserSettings from "./UserSettings";
-import { RetrieveRecordsByPrimaryAttributeOrGuid } from "../../utils/hooks/XrmApi/RetrieveRecordsByPrimaryAttributeOrGuid";
-import { PRIVILEGE_DEPTH_ORDER, RetrieveUserPrivileges } from "../../utils/hooks/XrmApi/RetrieveUserPrivileges";
+import useCopyWithSnack from "../../utils/hooks/use/useCopyWithSnack";
+import { useCurrentRecord } from "../../utils/hooks/use/useCurrentRecord";
+import { RetrievePrincipalAccess } from "../../utils/hooks/XrmApi/RetrievePrincipalAccess";
+import { RetrieveUserPrivileges } from "../../utils/hooks/XrmApi/RetrieveUserPrivileges";
 import { RetrieveUserWithRolesAndTeams } from "../../utils/hooks/XrmApi/RetrieveUserWithRolesAndTeams";
+import CompareUsers from "./CompareUsers";
+import { PRIVILEGE_DEPTH_ORDER } from "./privileges";
+import UserPicker, { type PickedUser } from "./UserPicker";
+import UserSettings from "./UserSettings";
 
 class UserSecurityProcess extends ProcessButton {
     static id = "usersecurity";
@@ -54,11 +73,68 @@ const DETAIL_FIELDS: { label: string; key: string; formatted?: boolean }[] = [
 
 const PRIVILEGE_COLUMNS: GridColDef[] = [
     { field: "name", headerName: "Privilege", flex: 1 },
-    { field: "depth", headerName: "Depth", width: 80, type: "singleSelect", valueOptions: PRIVILEGE_DEPTH_ORDER }
+    {
+        field: "action",
+        headerName: "Action",
+        width: 80,
+        type: "singleSelect",
+        valueOptions: ["Create", "Read", "Write", "Delete", "Append", "AppendTo", "Assign", "Share"]
+    },
+    { field: "table", headerName: "Table", flex: 1 },
+    { field: "depth", headerName: "Depth", width: 75, type: "singleSelect", valueOptions: PRIVILEGE_DEPTH_ORDER },
+    {
+        field: "grantedBy",
+        headerName: "Granted by",
+        flex: 1,
+        renderCell: (params) => (
+            <Typography variant="inherit" noWrap title={params.value}>
+                {params.value}
+            </Typography>
+        )
+    }
 ];
 
 const DEPTH_CAVEAT =
-    "RetrieveUserPrivileges returns Basic depth for every privilege inherited through team membership, regardless of the depth the team security role actually grants. Only the per-privilege messages return the true effective depth.";
+    "Depth is the highest one granted. Through a team, Local and Deep are measured from the business unit of the team, which can differ from the one of the user. Granted by lists every role with its own depth.";
+
+function PrivilegeToolbar() {
+    const apiRef = useGridApiContext();
+    const copy = useCopyWithSnack({ textPrefix: "Privileges" });
+
+    const copyRows = () => {
+        const rows = gridFilteredSortedRowEntriesSelector(apiRef).map(({ model }) =>
+            [model.name, model.action, model.table, model.depth, model.grantedBy].join("\t")
+        );
+        copy(["Privilege\tAction\tTable\tDepth\tGranted by", ...rows].join("\n"));
+    };
+
+    return (
+        <GridToolbarContainer>
+            <GridToolbarFilterButton />
+            <Button size="small" startIcon={<ContentCopyIcon />} onClick={copyRows}>
+                Copy rows
+            </Button>
+            <GridToolbarExport
+                csvOptions={{ fileName: "user-privileges", allColumns: true }}
+                printOptions={{ disableToolbarButton: true }}
+            />
+        </GridToolbarContainer>
+    );
+}
+
+function RecordAccess(props: { userId: string }) {
+    const { entityName, recordId } = useCurrentRecord();
+    const [rights, error] = RetrievePrincipalAccess(props.userId, entityName, recordId);
+
+    if (!entityName || !recordId) return null;
+
+    return (
+        <Typography variant="caption" color={error ? "error" : undefined}>
+            <b>This {entityName} record:</b>{" "}
+            {error ? `access unknown - ${error}` : !rights ? "..." : rights.length === 0 ? "No access" : rights.join(", ")}
+        </Typography>
+    );
+}
 
 function DetailRow(props: { label: string; value: string }) {
     const { label, value } = props;
@@ -119,14 +195,14 @@ const UserSecurity = forwardRef<ProcessRef, ProcessProps>(function UserSecurity(
         []
     );
     const isSelf = selectedUserId.toLowerCase() === currentUserId;
-    const [search, setSearch] = useState<string>("");
-    const [debouncedSearch] = useDebounceValue(search, 300);
+    const [picked, setPicked] = useState<PickedUser | null>(null);
+    const [showDetails, setShowDetails] = useState<boolean>(true);
     const [privilegeFilter, setPrivilegeFilter] = useState<string>("");
     const [activeTab, setActiveTab] = useState<number>(0);
 
-    const searchResults = RetrieveRecordsByPrimaryAttributeOrGuid("systemuser", debouncedSearch);
     const [userSecurity, isUserFetching] = RetrieveUserWithRolesAndTeams(selectedUserId);
-    const [privileges, isPrivilegesFetching, privilegesError] = RetrieveUserPrivileges(selectedUserId);
+    const [privileges, isRolesFetching, privilegesError] = RetrieveUserPrivileges(userSecurity?.user ?? null);
+    const isPrivilegesFetching = isUserFetching || (!!userSecurity && isRolesFetching);
 
     const filteredPrivileges = useMemo(
         () => privileges.filter((privilege) => (privilege.name ?? "").toLowerCase().includes(privilegeFilter.toLowerCase())),
@@ -135,20 +211,18 @@ const UserSecurity = forwardRef<ProcessRef, ProcessProps>(function UserSecurity(
 
     const returnFilterInput = useCallback((str: string) => setPrivilegeFilter(str), []);
 
+    const pickUser = (user: PickedUser) => {
+        setPicked(user);
+        setSelectedUserId(user.systemuserid);
+    };
+    const backToMe = () => {
+        setPicked(null);
+        setSelectedUserId(currentUserId);
+    };
+
     return (
         <Stack direction="column" spacing={0.5} padding="10px" height="calc(100% - 20px)">
-            <Autocomplete
-                size="small"
-                options={searchResults.entities}
-                getOptionLabel={(option: any) => option.fullname ?? ""}
-                isOptionEqualToValue={(option: any, value: any) => option.systemuserid === value.systemuserid}
-                filterOptions={(options) => options}
-                onInputChange={(event, value) => setSearch(value)}
-                onChange={(event, option: any) => option && setSelectedUserId(option.systemuserid)}
-                renderInput={(params) => (
-                    <TextField {...params} size="small" placeholder="Search a user or paste a Guid" />
-                )}
-            />
+            <UserPicker value={picked} onPick={pickUser} placeholder="Search a name, an email or paste a Guid" />
 
             <Stack direction="row" spacing={1} alignItems="center" pt={0.5}>
                 <AvatarColor
@@ -164,28 +238,48 @@ const UserSecurity = forwardRef<ProcessRef, ProcessProps>(function UserSecurity(
                         {userSecurity?.user?.emailAddress}
                     </Typography>
                 </Stack>
-                <Box ml="auto">
+                <Box ml="auto" whiteSpace="nowrap">
+                    {!isSelf && (
+                        <Tooltip title="Back to me" disableInteractive>
+                            <IconButton size="small" aria-label="Back to me" onClick={backToMe}>
+                                <PersonIcon fontSize="small" />
+                            </IconButton>
+                        </Tooltip>
+                    )}
                     <OpenRecordButton entityName="systemuser" recordId={selectedUserId} tooltip="Open user record" />
                 </Box>
             </Stack>
 
-            <Stack spacing={0.25} pt={0.5}>
-                {DETAIL_FIELDS.map((field) => (
-                    <DetailRow
-                        key={field.key}
-                        label={field.label}
-                        value={
-                            (field.formatted
-                                ? userSecurity?.record?.[field.key + FORMATTED_SUFFIX]
-                                : userSecurity?.record?.[field.key]) ?? ""
-                        }
-                    />
-                ))}
-            </Stack>
+            <RecordAccess userId={selectedUserId} />
 
-            <Divider />
+            <Button
+                size="small"
+                color="inherit"
+                aria-expanded={showDetails}
+                endIcon={showDetails ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+                onClick={() => setShowDetails((previous) => !previous)}
+                sx={{ alignSelf: "flex-start", flexShrink: 0 }}>
+                Details
+            </Button>
+            <Collapse in={showDetails} sx={{ flexShrink: 0 }}>
+                <Stack spacing={0.25}>
+                    {DETAIL_FIELDS.map((field) => (
+                        <DetailRow
+                            key={field.key}
+                            label={field.label}
+                            value={
+                                (field.formatted
+                                    ? userSecurity?.record?.[field.key + FORMATTED_SUFFIX]
+                                    : userSecurity?.record?.[field.key]) ?? ""
+                            }
+                        />
+                    ))}
+                </Stack>
 
-            <OrgContext />
+                <Divider />
+
+                <OrgContext />
+            </Collapse>
 
             <Tabs
                 value={activeTab}
@@ -196,6 +290,7 @@ const UserSecurity = forwardRef<ProcessRef, ProcessProps>(function UserSecurity(
                 }}>
                 <Tab label="Roles & Teams" />
                 <Tab label={`Privileges (${privileges.length})`} />
+                <Tab label="Compare" />
                 <Tab label="Settings" />
             </Tabs>
 
@@ -234,7 +329,7 @@ const UserSecurity = forwardRef<ProcessRef, ProcessProps>(function UserSecurity(
 
                     <Stack direction="row" spacing={0.5} alignItems="center">
                         <Typography variant="caption" sx={{ opacity: 0.75 }}>
-                            Team-inherited depths are reported as Basic.
+                            A team grant applies from the business unit of the team.
                         </Typography>
                         <TooltipInfo title={DEPTH_CAVEAT} placement="left" arrow maxWidth={400}>
                             <InfoOutlinedIcon fontSize="small" />
@@ -253,7 +348,10 @@ const UserSecurity = forwardRef<ProcessRef, ProcessProps>(function UserSecurity(
                             columns={PRIVILEGE_COLUMNS}
                             getRowId={(row) => row.privilegeId}
                             loading={isPrivilegesFetching}
-                            initialState={{ pagination: { paginationModel: { pageSize: -1 } } }}
+                            initialState={{
+                                pagination: { paginationModel: { pageSize: -1 } },
+                                columns: { columnVisibilityModel: { table: false } }
+                            }}
                             rowHeight={32}
                             columnHeaderHeight={36}
                             disableRowSelectionOnClick
@@ -262,6 +360,7 @@ const UserSecurity = forwardRef<ProcessRef, ProcessProps>(function UserSecurity(
                                 [`& .${gridClasses.cell}`]: { display: "flex", alignItems: "center" }
                             }}
                             slots={{
+                                toolbar: PrivilegeToolbar,
                                 noRowsOverlay: CustomNoRowsOverlay,
                                 loadingOverlay: CustomLoadingOverlay
                             }}
@@ -270,7 +369,16 @@ const UserSecurity = forwardRef<ProcessRef, ProcessProps>(function UserSecurity(
                 </>
             )}
 
-            {activeTab === 2 && <UserSettings userId={selectedUserId} isSelf={isSelf} />}
+            {activeTab === 2 && (
+                <CompareUsers
+                    userSecurity={userSecurity}
+                    privileges={privileges}
+                    isFetching={isPrivilegesFetching}
+                    error={privilegesError}
+                />
+            )}
+
+            {activeTab === 3 && <UserSettings userId={selectedUserId} isSelf={isSelf} />}
         </Stack>
     );
 });
