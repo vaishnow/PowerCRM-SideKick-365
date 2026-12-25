@@ -16,6 +16,8 @@ import ListItemIcon from "@mui/material/ListItemIcon";
 import ListItemText from "@mui/material/ListItemText";
 import Stack from "@mui/material/Stack";
 import { createTheme } from "@mui/material/styles";
+import ToggleButton from "@mui/material/ToggleButton";
+import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import Typography from "@mui/material/Typography";
 import { ConfirmProvider, useConfirm } from "material-ui-confirm";
 import { useSnackbar } from "notistack";
@@ -31,6 +33,7 @@ import TooltipInfo from "../../utils/components/TooltipInfo";
 import { ProcessButton, type ProcessProps, type ProcessRef } from "../../utils/global/.processClass";
 import { debugLog, formatId, GetPrimaryNameAttribute } from "../../utils/global/common";
 import { useCurrentRecord } from "../../utils/hooks/use/useCurrentRecord";
+import { RetrieveActivityTables } from "../../utils/hooks/XrmApi/RetrieveActivityTables";
 import { RetrieveAttributes } from "../../utils/hooks/XrmApi/RetrieveAttributes";
 import { RetrievePrimaryNameAttribute } from "../../utils/hooks/XrmApi/RetrievePrimaryNameAttribute";
 import { RetrieveRelatedRecords } from "../../utils/hooks/XrmApi/RetrieveRelatedRecords";
@@ -40,6 +43,7 @@ import { RetrieveRelationShipOneToMany } from "../../utils/hooks/XrmApi/Retrieve
 import type { LookupValue } from "../../utils/types/LookupValue";
 import {
     RelationshipType,
+    type RelatedRecordRequest,
     type RelationShipMetadata,
     type RelationShipMetadataManyToMany,
     type RelationShipMetadataOneToMany
@@ -58,6 +62,8 @@ const theme = createTheme({
         }
     }
 });
+
+const RELATIONSHIP_KINDS = ["Custom", "Standard", "Activities", "Notes"];
 
 class RelatedRecordsProcess extends ProcessButton {
     static id = "relatedRecords";
@@ -84,6 +90,9 @@ const RelatedRecords = forwardRef<ProcessRef, ProcessProps>(function RelatedReco
     const [recordId, setRecordId] = useState<string[]>([currentRecordId ?? ""]);
 
     const [filter, setFilter] = useState<string>("");
+    const [kinds, setKinds] = useState<string[]>([]);
+    const [hideEmpty, setHideEmpty] = useState<boolean>(false);
+    const activityTables = RetrieveActivityTables();
 
     const firstRecordId = useMemo(() => recordId.at(0) ?? "", [recordId]);
 
@@ -140,7 +149,34 @@ const RelatedRecords = forwardRef<ProcessRef, ProcessProps>(function RelatedReco
                         reset={resetRecord}
                         theme={theme}
                     />
-                    <FilterInput fullWidth placeholder="Search by name" returnFilterInput={setFilter} />
+                    <FilterInput
+                        fullWidth
+                        placeholder="Search by relationship, table or column"
+                        returnFilterInput={setFilter}
+                    />
+                    <Stack direction="row" spacing={1} alignItems="center">
+                        <ToggleButtonGroup
+                            size="small"
+                            value={kinds}
+                            onChange={(_, value) => setKinds(value)}
+                            aria-label="Relationship types to show, all when none is selected">
+                            {RELATIONSHIP_KINDS.map((kind) => (
+                                <ToggleButton key={kind} value={kind}>
+                                    {kind}
+                                </ToggleButton>
+                            ))}
+                        </ToggleButtonGroup>
+                        <FormControlLabel
+                            control={
+                                <Checkbox
+                                    size="small"
+                                    checked={hideEmpty}
+                                    onChange={(_, checked) => setHideEmpty(checked)}
+                                />
+                            }
+                            label="Hide empty"
+                        />
+                    </Stack>
                 </Stack>
 
                 {!isManyToManyFetching && (
@@ -151,6 +187,9 @@ const RelatedRecords = forwardRef<ProcessRef, ProcessProps>(function RelatedReco
                         entityName={entityName}
                         recordId={firstRecordId}
                         filter={filter}
+                        kinds={kinds}
+                        hideEmpty={hideEmpty}
+                        activityTables={activityTables}
                     />
                 )}
 
@@ -162,6 +201,9 @@ const RelatedRecords = forwardRef<ProcessRef, ProcessProps>(function RelatedReco
                         entityName={entityName}
                         recordId={firstRecordId}
                         filter={filter}
+                        kinds={kinds}
+                        hideEmpty={hideEmpty}
+                        activityTables={activityTables}
                     />
                 )}
 
@@ -173,6 +215,9 @@ const RelatedRecords = forwardRef<ProcessRef, ProcessProps>(function RelatedReco
                         entityName={entityName}
                         recordId={firstRecordId}
                         filter={filter}
+                        kinds={kinds}
+                        hideEmpty={hideEmpty}
+                        activityTables={activityTables}
                     />
                 )}
             </Stack>
@@ -186,9 +231,21 @@ interface RelationShipListProps<T extends RelationShipMetadata> {
     entityName: string;
     recordId: string;
     filter: string;
+    kinds: string[];
+    hideEmpty: boolean;
+    activityTables: string[];
 }
 function RelationShipList<T extends RelationShipMetadata>(props: RelationShipListProps<T>) {
-    const { relationShipMetadata: relationShipMetadataList, title, entityName, recordId, filter } = props;
+    const {
+        relationShipMetadata: relationShipMetadataList,
+        title,
+        entityName,
+        recordId,
+        filter,
+        kinds,
+        hideEmpty,
+        activityTables
+    } = props;
 
     const [open, setOpen] = useState(false);
     const [sortArray, setSortArray] = useState<(number | undefined)[]>([]);
@@ -238,10 +295,13 @@ function RelationShipList<T extends RelationShipMetadata>(props: RelationShipLis
                         index={index}
                         sendContentToParent={saveSorting}
                         filter={filter}
+                        kinds={kinds}
+                        hideEmpty={hideEmpty}
+                        activityTables={activityTables}
                     />
                 );
             }),
-        [relationShipMetadataList, entityName, recordId, saveSorting, filter]
+        [relationShipMetadataList, entityName, recordId, saveSorting, filter, kinds, hideEmpty, activityTables]
     );
 
     return (
@@ -290,11 +350,12 @@ interface RelationShipItemProps {
     index: number;
     sendContentToParent: (index: number, numberOfItem: number) => void;
     filter: string;
+    kinds: string[];
+    hideEmpty: boolean;
+    activityTables: string[];
 }
 const RelationShipItem = React.memo((props: RelationShipItemProps) => {
-    const { relationShipMetadata, entityName, recordId, sendContentToParent, index, filter } = props;
-
-    const [open, setOpen] = useState(false);
+    const { relationShipMetadata, entityName, filter, kinds, activityTables } = props;
 
     const relationShipFetchInfo = useMemo(() => {
         debugLog("relationShipFetchInfo", relationShipMetadata.SchemaName, relationShipMetadata.RelationshipType);
@@ -336,6 +397,57 @@ const RelationShipItem = React.memo((props: RelationShipItemProps) => {
         }
     }, [entityName, relationShipMetadata]);
 
+    const relatedEntityName = relationShipFetchInfo[0].entityName;
+    const column =
+        relationShipMetadata.RelationshipType === RelationshipType.ManyToManyRelationship
+            ? relationShipMetadata.IntersectEntityName
+            : relationShipMetadata.ReferencingAttribute;
+
+    let kind = relationShipMetadata.IsCustomRelationship ? "Custom" : "Standard";
+    if (activityTables.includes(relatedEntityName)) kind = "Activities";
+    else if (relatedEntityName === "annotation") kind = "Notes";
+
+    const isMatching =
+        (kinds.length === 0 || kinds.includes(kind)) &&
+        [relationShipMetadata.SchemaName, relatedEntityName, column].some((text) =>
+            text?.toLowerCase().includes(filter.toLowerCase())
+        );
+
+    // Mounted, and so fetched, from the first match on. Then kept, so filtering does not lose what is selected.
+    const wasMatching = useRef(false);
+    if (isMatching) wasMatching.current = true;
+    if (!wasMatching.current) return null;
+
+    return (
+        <LoadedRelationShipItem
+            {...props}
+            relationShipFetchInfo={relationShipFetchInfo}
+            details={`${relatedEntityName} - ${column}`}
+            isMatching={isMatching}
+        />
+    );
+});
+
+interface LoadedRelationShipItemProps extends RelationShipItemProps {
+    relationShipFetchInfo: RelatedRecordRequest[];
+    details: string;
+    isMatching: boolean;
+}
+const LoadedRelationShipItem = (props: LoadedRelationShipItemProps) => {
+    const {
+        relationShipMetadata,
+        relationShipFetchInfo,
+        entityName,
+        recordId,
+        sendContentToParent,
+        index,
+        hideEmpty,
+        details,
+        isMatching
+    } = props;
+
+    const [open, setOpen] = useState(false);
+
     const [refreshKey, setRefreshKey] = useState(0);
     const refresh = useCallback(() => setRefreshKey((prev) => prev + 1), []);
     const [relatedRecordsDict, isFetching] = RetrieveRelatedRecords(
@@ -373,10 +485,7 @@ const RelationShipItem = React.memo((props: RelationShipItemProps) => {
         setOpen((prev) => !prev);
     };
 
-    const isVisible = useMemo(
-        () => relationShipMetadata.SchemaName.toLowerCase().includes(filter.toLowerCase()),
-        [filter, relationShipMetadata.SchemaName]
-    );
+    const isVisible = isMatching && !(hideEmpty && numberOfRecordsBig === 0);
 
     return (
         <ListItem
@@ -409,6 +518,7 @@ const RelationShipItem = React.memo((props: RelationShipItemProps) => {
                     </ListItemIcon>
                     <ListItemText
                         primary={relationShipMetadata.SchemaName}
+                        secondary={details}
                         title={relationShipMetadata.SchemaName}
                         primaryTypographyProps={{
                             overflow: "hidden",
@@ -454,7 +564,7 @@ const RelationShipItem = React.memo((props: RelationShipItemProps) => {
             }
         </ListItem>
     );
-});
+};
 
 interface RelatedRecordsEditorProps {
     relationShipMetadata: RelationShipMetadataManyToMany | RelationShipMetadataOneToMany;
