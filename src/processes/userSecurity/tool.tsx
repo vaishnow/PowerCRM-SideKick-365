@@ -283,7 +283,11 @@ const UserSecurity = forwardRef<ProcessRef, ProcessProps>(function UserSecurity(
 
             <Tabs
                 value={activeTab}
-                onChange={(event, value) => setActiveTab(value)}
+                onChange={(event, value) => {
+                    setActiveTab(value);
+                    // The comparison needs the height that the details take.
+                    if (value === 2) setShowDetails(false);
+                }}
                 sx={{
                     minHeight: 36,
                     [`& .${tabClasses.root}`]: { minHeight: 36, py: 0, fontSize: "0.75rem" }
