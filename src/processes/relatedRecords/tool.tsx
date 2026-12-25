@@ -29,7 +29,7 @@ import RecordSearchBar from "../../utils/components/RecordSearchBar";
 import RecordSelector from "../../utils/components/RecordSelector";
 import TooltipInfo from "../../utils/components/TooltipInfo";
 import { ProcessButton, type ProcessProps, type ProcessRef } from "../../utils/global/.processClass";
-import { debugLog } from "../../utils/global/common";
+import { debugLog, formatId, GetPrimaryNameAttribute } from "../../utils/global/common";
 import { useCurrentRecord } from "../../utils/hooks/use/useCurrentRecord";
 import { RetrieveAttributes } from "../../utils/hooks/XrmApi/RetrieveAttributes";
 import { RetrievePrimaryNameAttribute } from "../../utils/hooks/XrmApi/RetrievePrimaryNameAttribute";
@@ -126,7 +126,8 @@ const RelatedRecords = forwardRef<ProcessRef, ProcessProps>(function RelatedReco
                     </Typography>
                     <Typography variant="body2" fontSize="unset" lineHeight="unset">
                         In Many To Many and One To Many, open a relationship to add records to it or remove the
-                        selected ones. Removing only unlinks them, no record is deleted.
+                        selected ones. Removing only unlinks them, no record is deleted. One To Many also has New, to
+                        create a record that is already linked.
                     </Typography>
                 </DontShowInfo>
 
@@ -571,6 +572,43 @@ function RelatedRecordsEditor(props: RelatedRecordsEditorProps) {
         setCheckedIds(await runOnRecords(selectedIds, "removed", (id) => unlinkRecord(source, id)));
     };
 
+    const createRecord = async (relationship: RelationShipMetadataOneToMany) => {
+        const lookupValue = `_${relationship.ReferencingAttribute}_value`;
+        try {
+            const nameAttribute = await GetPrimaryNameAttribute(entityName);
+            const parent = await Xrm.WebApi.online.retrieveRecord(entityName, recordId, `?$select=${nameAttribute}`);
+            const result: any = await Xrm.Navigation.navigateTo(
+                {
+                    pageType: "entityrecord",
+                    entityName: relatedEntityName,
+                    createFromEntity: { entityType: entityName, id: recordId, name: parent[nameAttribute] },
+                    relationship: {
+                        attributeName: relationship.ReferencingAttribute,
+                        name: relationship.SchemaName,
+                        navigationPropertyName: relationship.ReferencingEntityNavigationPropertyName,
+                        relationshipType: 0,
+                        roleType: 1
+                    }
+                } as any,
+                {
+                    target: 2,
+                    height: { value: 80, unit: "%" },
+                    width: { value: 70, unit: "%" },
+                    position: 1
+                }
+            );
+            for (const saved of result?.savedEntityReference ?? []) {
+                const id = formatId(saved.id).toLowerCase();
+                const created = await Xrm.WebApi.online.retrieveRecord(relatedEntityName, id, `?$select=${lookupValue}`);
+                // The form does not prefill every kind of lookup. A parent chosen on the form is kept.
+                if (!created[lookupValue]) await linkRecord(source, relatedEntityName, id);
+            }
+        } catch (error: any) {
+            enqueueSnackbar(`Creating ${relatedEntityName} failed: ${error?.message ?? error}`, { variant: "error" });
+        }
+        refresh();
+    };
+
     return (
         <>
             <Stack direction="row" spacing={0.5} pl={4} pr={2} pt={0.5}>
@@ -584,6 +622,15 @@ function RelatedRecordsEditor(props: RelatedRecordsEditorProps) {
                 <Button size="small" variant="outlined" disabled={idsToAdd.length === 0} onClick={addRecords}>
                     Add&nbsp;({idsToAdd.length})
                 </Button>
+                {relationShipMetadata.RelationshipType === RelationshipType.OneToManyRelationship && (
+                    <Button
+                        size="small"
+                        variant="outlined"
+                        title={`Create a ${relatedEntityName} linked to this record`}
+                        onClick={() => createRecord(relationShipMetadata)}>
+                        New
+                    </Button>
+                )}
             </Stack>
             {relatedIds.length > 0 && (
                 <Stack direction="row" justifyContent="space-between" pl={4} pr={2} pt={0.5}>

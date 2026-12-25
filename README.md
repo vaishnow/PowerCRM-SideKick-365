@@ -153,7 +153,7 @@ This tool displays all relationships associated with the selected entity. It als
 
 To view a record in detail, click on it to open a dialog. Alternatively, you can access a contextual menu (right-click) for other opening options.
 
-In Many To Many and One To Many, open a relationship to add several records to it at once, or to remove the selected ones. Removing only unlinks them, no record is deleted.
+In Many To Many and One To Many, open a relationship to add several records to it at once, or to remove the selected ones. Removing only unlinks them, no record is deleted. In One To Many, "New" creates a record that is already linked to the selected one.
 
 <img height="530px" width="10px">
 
