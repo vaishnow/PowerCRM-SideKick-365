@@ -6,7 +6,7 @@ import type { LookupValue } from '../../types/LookupValue';
 import type { RelatedRecordRequest } from '../../types/requestsType';
 import { useDictionnary } from '../use/useDictionnary';
 
-export function RetrieveRelatedRecords(entityName: string, recordId: string | undefined, relatedRecords: RelatedRecordRequest[]): [{ [relationshipName: string]: LookupValue[] | null }, boolean] {
+export function RetrieveRelatedRecords(entityName: string, recordId: string | undefined, relatedRecords: RelatedRecordRequest[], refreshKey?: number): [{ [relationshipName: string]: LookupValue[] | null }, boolean] {
 
     const { enqueueSnackbar } = useSnackbar();
     const [data, setData] = useState<{ [relationshipName: string]: LookupValue[] | null }>({});
@@ -35,6 +35,11 @@ export function RetrieveRelatedRecords(entityName: string, recordId: string | un
 
     const primaryIdReferencedEntity = RetrievePrimaryIdAttribute(_referencedEntityName);
 
+    // Not in the fetch effect: a refresh keeps the current list on screen until the new one is there.
+    useEffect(() => {
+        setData({});
+    }, [_referencedRecordid, primaryIdReferencedEntity, init]);
+
     useEffect(() => {
 
         if (!_referencedEntityName || !_referencedRecordid || !primaryIdReferencedEntity || !init) {
@@ -60,7 +65,7 @@ export function RetrieveRelatedRecords(entityName: string, recordId: string | un
                     if (relationshipAttributeContent instanceof Array) {
                         computedResult[r.relationshipSchemaName] =
                             relationshipAttributeContent.map((relatedRecord: any) => {
-                                const primaryAttributes = relatedRecordPrimaryAttributes[r.relationshipSchemaName];
+                                const primaryAttributes = relatedRecordPrimaryAttributes[r.navigationPropertyName];
                                 const primaryId = primaryAttributes?.primaryId;
                                 const t: LookupValue = {
                                     id: primaryId ? relatedRecord[primaryId] : '',
@@ -88,13 +93,12 @@ export function RetrieveRelatedRecords(entityName: string, recordId: string | un
         }
 
         setIsFetching(true);
-        setData({});
         fetchData()
             .catch((e) => { if (!stale) enqueueSnackbar(`RetrieveRelatedRecords failed: ${e?.message ?? e}`, { key: "RetrieveRelatedRecords", variant: "error", preventDuplicate: true }); });
         return () => { stale = true; };
 
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [_referencedRecordid, primaryIdReferencedEntity, init, enqueueSnackbar]);
+    }, [_referencedRecordid, primaryIdReferencedEntity, init, refreshKey, enqueueSnackbar]);
 
     return [data, isFetching];
 }

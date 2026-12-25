@@ -21,6 +21,10 @@ class RelatedRecordsButton extends ToolPanelButton {
                     <u>To view a record in detail, click on it to open a dialog</u>. Alternatively, you can access a
                     contextual menu <i>(right-click)</i> for other opening options.
                 </Typography>
+                <Typography>
+                    In Many To Many and One To Many, you can <b>add and remove several related records</b> at once.
+                    Removing only unlinks them, no record is deleted.
+                </Typography>
             </>
         );
     }
