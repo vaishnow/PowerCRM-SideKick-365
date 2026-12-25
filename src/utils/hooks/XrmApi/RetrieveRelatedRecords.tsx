@@ -60,7 +60,7 @@ export function RetrieveRelatedRecords(entityName: string, recordId: string | un
                     if (relationshipAttributeContent instanceof Array) {
                         computedResult[r.relationshipSchemaName] =
                             relationshipAttributeContent.map((relatedRecord: any) => {
-                                const primaryAttributes = relatedRecordPrimaryAttributes[r.relationshipSchemaName];
+                                const primaryAttributes = relatedRecordPrimaryAttributes[r.navigationPropertyName];
                                 const primaryId = primaryAttributes?.primaryId;
                                 const t: LookupValue = {
                                     id: primaryId ? relatedRecord[primaryId] : '',
