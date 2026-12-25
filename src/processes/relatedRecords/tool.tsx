@@ -2,10 +2,13 @@ import { ThemeProvider } from "@emotion/react";
 import SubdirectoryArrowRightIcon from "@mui/icons-material/SubdirectoryArrowRight";
 import ExpandLess from "@mui/icons-material/ExpandLess";
 import ExpandMore from "@mui/icons-material/ExpandMore";
+import Button from "@mui/material/Button";
+import Checkbox from "@mui/material/Checkbox";
 import Chip from "@mui/material/Chip";
 import CircularProgress from "@mui/material/CircularProgress";
 import Collapse from "@mui/material/Collapse";
 import Divider from "@mui/material/Divider";
+import FormControlLabel from "@mui/material/FormControlLabel";
 import List from "@mui/material/List";
 import ListItem from "@mui/material/ListItem";
 import ListItemButton from "@mui/material/ListItemButton";
@@ -14,6 +17,8 @@ import ListItemText from "@mui/material/ListItemText";
 import Stack from "@mui/material/Stack";
 import { createTheme } from "@mui/material/styles";
 import Typography from "@mui/material/Typography";
+import { ConfirmProvider, useConfirm } from "material-ui-confirm";
+import { useSnackbar } from "notistack";
 import React, { forwardRef, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useHover } from "usehooks-ts";
 
@@ -21,6 +26,7 @@ import DontShowInfo from "../../utils/components/DontShowInfo";
 import FilterInput from "../../utils/components/FilterInput";
 import RecordContextualMenu from "../../utils/components/RecordContextualMenu";
 import RecordSearchBar from "../../utils/components/RecordSearchBar";
+import RecordSelector from "../../utils/components/RecordSelector";
 import TooltipInfo from "../../utils/components/TooltipInfo";
 import { ProcessButton, type ProcessProps, type ProcessRef } from "../../utils/global/.processClass";
 import { debugLog } from "../../utils/global/common";
@@ -31,7 +37,14 @@ import { RetrieveRelatedRecords } from "../../utils/hooks/XrmApi/RetrieveRelated
 import { RetrieveRelationShipManyToMany } from "../../utils/hooks/XrmApi/RetrieveRelationShipManyToMany";
 import { RetrieveRelationShipManyToOne } from "../../utils/hooks/XrmApi/RetrieveRelationShipManyToOne";
 import { RetrieveRelationShipOneToMany } from "../../utils/hooks/XrmApi/RetrieveRelationShipOneToMany";
-import { RelationshipType, type RelationShipMetadata } from "../../utils/types/requestsType";
+import type { LookupValue } from "../../utils/types/LookupValue";
+import {
+    RelationshipType,
+    type RelationShipMetadata,
+    type RelationShipMetadataManyToMany,
+    type RelationShipMetadataOneToMany
+} from "../../utils/types/requestsType";
+import { linkRecord, unlinkRecord } from "./linkRecords";
 
 const theme = createTheme({
     components: {
@@ -50,9 +63,17 @@ class RelatedRecordsProcess extends ProcessButton {
     static id = "relatedRecords";
     constructor() {
         super("relatedRecords");
-        this.process = RelatedRecords;
+        this.process = RelatedRecordsContainer;
     }
 }
+
+const RelatedRecordsContainer = forwardRef<ProcessRef, ProcessProps>(function RelatedRecordsContainer(props, ref) {
+    return (
+        <ConfirmProvider>
+            <RelatedRecords ref={ref} {...props} />
+        </ConfirmProvider>
+    );
+});
 
 const RelatedRecords = forwardRef<ProcessRef, ProcessProps>(function RelatedRecords(props: ProcessProps, ref) {
     const { entityName: currentEntityName, recordId: currentRecordId, isEntityRecord } = useCurrentRecord();
@@ -102,6 +123,10 @@ const RelatedRecords = forwardRef<ProcessRef, ProcessProps>(function RelatedReco
                     <Typography variant="body2" fontSize="unset" lineHeight="unset">
                         By right-clicking, you can access a context menu that allows you to open the record in a new
                         tab.
+                    </Typography>
+                    <Typography variant="body2" fontSize="unset" lineHeight="unset">
+                        In Many To Many and One To Many, open a relationship to add records to it or remove the
+                        selected ones. Removing only unlinks them, no record is deleted.
                     </Typography>
                 </DontShowInfo>
 
@@ -310,7 +335,14 @@ const RelationShipItem = React.memo((props: RelationShipItemProps) => {
         }
     }, [entityName, relationShipMetadata]);
 
-    const [relatedRecordsDict, isFetching] = RetrieveRelatedRecords(entityName, recordId, relationShipFetchInfo);
+    const [refreshKey, setRefreshKey] = useState(0);
+    const refresh = useCallback(() => setRefreshKey((prev) => prev + 1), []);
+    const [relatedRecordsDict, isFetching] = RetrieveRelatedRecords(
+        entityName,
+        recordId,
+        relationShipFetchInfo,
+        refreshKey
+    );
 
     const relatedRecords = useMemo(() => {
         return relatedRecordsDict[relationShipMetadata.SchemaName];
@@ -333,6 +365,8 @@ const RelationShipItem = React.memo((props: RelationShipItemProps) => {
     useEffect(() => {
         sendContentToParent(index, relatedRecords?.length ?? -1);
     }, [relatedRecords, index, sendContentToParent]);
+
+    const isEditable = relationShipMetadata.RelationshipType !== RelationshipType.ManyToOneRelationship;
 
     const handleClick = () => {
         setOpen((prev) => !prev);
@@ -380,7 +414,7 @@ const RelationShipItem = React.memo((props: RelationShipItemProps) => {
                             textOverflow: "ellipsis"
                         }}
                     />
-                    {numberOfRecordsBig !== "?" && numberOfRecordsBig > 0 ? (
+                    {numberOfRecordsBig !== "?" && (numberOfRecordsBig > 0 || isEditable) ? (
                         open ? (
                             <ExpandLess />
                         ) : (
@@ -392,15 +426,28 @@ const RelationShipItem = React.memo((props: RelationShipItemProps) => {
             {
                 <List component="div" disablePadding sx={{ display: isVisible ? "block" : "none" }}>
                     <Collapse in={open} timeout="auto" unmountOnExit mountOnEnter>
-                        {relatedRecords?.map((relatedRecord) => {
-                            return (
-                                <RelatedRecordsItem
-                                    entityName={relatedRecord.entityType}
-                                    recordId={relatedRecord.id}
-                                    key={relatedRecord.id}
-                                />
-                            );
-                        })}
+                        {isEditable
+                            ? relatedRecords && (
+                                  <RelatedRecordsEditor
+                                      key={recordId}
+                                      relationShipMetadata={relationShipMetadata}
+                                      navigationPropertyName={relationShipFetchInfo[0].navigationPropertyName}
+                                      relatedEntityName={relationShipFetchInfo[0].entityName}
+                                      entityName={entityName}
+                                      recordId={recordId}
+                                      relatedRecords={relatedRecords}
+                                      refresh={refresh}
+                                  />
+                              )
+                            : relatedRecords?.map((relatedRecord) => {
+                                  return (
+                                      <RelatedRecordsItem
+                                          entityName={relatedRecord.entityType}
+                                          recordId={relatedRecord.id}
+                                          key={relatedRecord.id}
+                                      />
+                                  );
+                              })}
                     </Collapse>
                 </List>
             }
@@ -408,12 +455,180 @@ const RelationShipItem = React.memo((props: RelationShipItemProps) => {
     );
 });
 
+interface RelatedRecordsEditorProps {
+    relationShipMetadata: RelationShipMetadataManyToMany | RelationShipMetadataOneToMany;
+    navigationPropertyName: string;
+    relatedEntityName: string;
+    entityName: string;
+    recordId: string;
+    relatedRecords: LookupValue[];
+    refresh: () => void;
+}
+function RelatedRecordsEditor(props: RelatedRecordsEditorProps) {
+    const {
+        relationShipMetadata,
+        navigationPropertyName,
+        relatedEntityName,
+        entityName,
+        recordId,
+        relatedRecords,
+        refresh
+    } = props;
+
+    const { enqueueSnackbar } = useSnackbar();
+    const openConfirmDialog = useConfirm();
+
+    const [idsToAdd, setIdsToAdd] = useState<string[]>([]);
+    const [checkedIds, setCheckedIds] = useState<string[]>([]);
+
+    const source = { entityName, recordId, navigationPropertyName };
+    const lookupColumn =
+        relationShipMetadata.RelationshipType === RelationshipType.OneToManyRelationship
+            ? relationShipMetadata.ReferencingAttribute
+            : null;
+
+    const relatedIds = relatedRecords.map((r) => r.id);
+    // A record can leave the list on a refresh while it is still checked.
+    const selectedIds = relatedIds.filter((id) => checkedIds.includes(id));
+
+    const toggleRecord = useCallback((id: string) => {
+        setCheckedIds((prev) => (prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]));
+    }, []);
+
+    /** Runs the action on one record after the other and returns the ids that failed. */
+    const runOnRecords = async (ids: string[], done: "added" | "removed", action: (id: string) => Promise<void>) => {
+        const failures: { id: string; error: any }[] = [];
+        for (const [index, id] of ids.entries()) {
+            Xrm.Utility.showProgressIndicator(`${relatedEntityName} ${index + 1} of ${ids.length}`);
+            try {
+                await action(id);
+            } catch (error: any) {
+                failures.push({ id, error });
+                console.error(error.message);
+            }
+        }
+        Xrm.Utility.closeProgressIndicator();
+        refresh();
+
+        if (ids.length > failures.length) {
+            enqueueSnackbar(`${ids.length - failures.length} ${relatedEntityName} ${done}.`, { variant: "success" });
+        }
+        if (failures.length > 0) {
+            enqueueSnackbar(`${failures.length} ${relatedEntityName} could not be ${done}.`, {
+                variant: "detailsFile",
+                detailsVariant: "error",
+                persist: true,
+                allowDownload: true,
+                detailsNode: (
+                    <div style={{ maxHeight: "30vh", overflowY: "auto" }}>
+                        {failures.map(({ id, error }) => (
+                            <Typography key={id} gutterBottom variant="caption" style={{ color: "#000", display: "block" }}>
+                                {`${id}: (0x${error.errorCode?.toString(16)}) ${error.message}`}
+                            </Typography>
+                        ))}
+                    </div>
+                ),
+                downloadButtonLabel: "Download log file",
+                fileContent: JSON.stringify(
+                    failures.map(({ id, error }) => ({ id, message: error.message, raw: error.raw }))
+                ),
+                fileName: "ErrorDetails.txt"
+            });
+        }
+        return failures.map(({ id }) => id);
+    };
+
+    const addRecords = async () => {
+        const newIds = idsToAdd.filter((id) => !relatedIds.includes(id));
+        if (newIds.length === 0) {
+            enqueueSnackbar("Already in this relationship, nothing to add.", { variant: "info" });
+            setIdsToAdd([]);
+            return;
+        }
+        if (lookupColumn) {
+            const { confirmed } = await openConfirmDialog({
+                title: `Add ${newIds.length} ${relatedEntityName}?`,
+                description: `Sets ${lookupColumn} to this ${entityName}. Records that belong to another one are moved to this one.`,
+                confirmationText: "Add",
+                cancellationText: "Cancel"
+            });
+            if (!confirmed) return;
+        }
+        // Only the failed records stay picked, so adding again retries them alone.
+        setIdsToAdd(await runOnRecords(newIds, "added", (id) => linkRecord(source, relatedEntityName, id)));
+    };
+
+    const removeRecords = async () => {
+        const { confirmed } = await openConfirmDialog({
+            title: `Remove ${selectedIds.length} ${relatedEntityName}?`,
+            description: lookupColumn
+                ? `Empties ${lookupColumn} on these records. The records are not deleted.`
+                : "Only the link is removed. The records are not deleted.",
+            confirmationText: "Remove",
+            cancellationText: "Cancel"
+        });
+        if (!confirmed) return;
+        setCheckedIds(await runOnRecords(selectedIds, "removed", (id) => unlinkRecord(source, id)));
+    };
+
+    return (
+        <>
+            <Stack direction="row" spacing={0.5} pl={4} pr={2} pt={0.5}>
+                <RecordSelector
+                    entityname={relatedEntityName}
+                    recordsIds={idsToAdd}
+                    setRecordsIds={setIdsToAdd}
+                    multiple
+                    theme={theme}
+                />
+                <Button size="small" variant="outlined" disabled={idsToAdd.length === 0} onClick={addRecords}>
+                    Add&nbsp;({idsToAdd.length})
+                </Button>
+            </Stack>
+            {relatedIds.length > 0 && (
+                <Stack direction="row" justifyContent="space-between" pl={4} pr={2} pt={0.5}>
+                    <FormControlLabel
+                        control={
+                            <Checkbox
+                                size="small"
+                                checked={selectedIds.length === relatedIds.length}
+                                indeterminate={selectedIds.length > 0 && selectedIds.length < relatedIds.length}
+                                onChange={(_, checked) => setCheckedIds(checked ? relatedIds : [])}
+                            />
+                        }
+                        label="Select all"
+                    />
+                    <Button
+                        size="small"
+                        variant="outlined"
+                        color="error"
+                        disabled={selectedIds.length === 0}
+                        onClick={removeRecords}>
+                        Remove&nbsp;({selectedIds.length})
+                    </Button>
+                </Stack>
+            )}
+            {relatedRecords.map((relatedRecord) => (
+                <RelatedRecordsItem
+                    key={relatedRecord.id}
+                    entityName={relatedRecord.entityType}
+                    recordId={relatedRecord.id}
+                    checked={selectedIds.includes(relatedRecord.id)}
+                    onToggle={toggleRecord}
+                />
+            ))}
+        </>
+    );
+}
+
 interface RelatedRecordsItemProps {
     entityName: string;
     recordId: string;
+    checked?: boolean;
+    onToggle?: (recordId: string) => void;
 }
 const RelatedRecordsItem = React.memo((props: RelatedRecordsItemProps) => {
-    const { entityName, recordId } = props;
+    const { entityName, recordId, checked, onToggle } = props;
 
     const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
 
@@ -456,7 +671,16 @@ const RelatedRecordsItem = React.memo((props: RelatedRecordsItemProps) => {
 
     return (
         <ListItem key={"relatedrecorditem" + recordId} sx={{ p: 0 }}>
-            <ListItemButton sx={{ pl: 4 }} onContextMenu={handleOpenContextualMenu} onClick={handleClick}>
+            {onToggle && (
+                <Checkbox
+                    size="small"
+                    sx={{ ml: 4 }}
+                    checked={!!checked}
+                    onChange={() => onToggle(recordId)}
+                    inputProps={{ "aria-label": `Select ${displayName || recordId}` }}
+                />
+            )}
+            <ListItemButton sx={{ pl: onToggle ? 0 : 4 }} onContextMenu={handleOpenContextualMenu} onClick={handleClick}>
                 <ListItemText
                     primary={
                         <>
